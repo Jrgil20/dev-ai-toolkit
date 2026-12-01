@@ -46,11 +46,15 @@ Useful flags:
 - `--tier <fast|mid|heavy|heavy-alt|free>`: selects the tier model (default: `fast`). Cannot be combined with `-m`/`--model`.
 - `-m <provider/model>`: explicit model override when the user names one.
 - `--dir <path>`: runs OpenCode in the target repository directory.
-- `--auto`: auto-approve permissions not explicitly denied (use only for authorized tasks or inside a worktree).
-- `-w [name]` / `--worktree`: let OpenCode run in an isolated git worktree for risky or parallel edits.
+- `--gate "<cmd>"`: runs a deterministic verification gate (e.g. `pnpm typecheck && pnpm test`) right after OpenCode succeeds; exits `68` with trimmed failure output if the gate fails.
+- `--auto`: auto-approve permissions not explicitly denied. Enforced by the wrapper to require `-w`/`--worktree` unless `OPENCODE_ALLOW_AUTO_IN_PLACE=1` is set.
+- `-w [name]` / `--worktree`: isolate parallel or `--auto` edits in a dedicated git worktree.
+- `--format json`: structured JSON output when the caller needs machine-parseable results.
 - `-f <file>`: attach specific file context.
 - `-c` / `-s <id>`: continue a previous session for a single follow-up instead of resending context.
 - `--archived`: added automatically by the wrapper for fresh runs so scripted delegations do not clutter interactive session history (disable with `--no-archive`).
+- `OPENCODE_SERVER`: set to a running `opencode serve` URL (e.g. `http://127.0.0.1:4096`) to skip per-call cold-start latency.
+- `OPENCODE_DELEGATION_DEPTH` / `DELEGATION_DEPTH`: incremented automatically; recursive delegation exits `67` to prevent agent loops.
 - `OPENCODE_HARD_TIMEOUT`: hard timeout in seconds (default `600`; exit `124`/`137` on timeout).
 
 ## Prompt contract (keeps context cheap)

@@ -6,7 +6,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). F
 
 ### Agregado
 - `skills/opencode`: delegar tareas acotadas a OpenCode CLI (`opencode` v2.4.3) usando una escalera de 4 niveles para reducir consumo de cuota (`fast`: `opencode-go/deepseek-v4.1-flash`, `mid`: `opencode-go/kimi-k3`, `heavy`: `opencode-go/gpt-6-luna` / `heavy-alt`: `opencode-go/kimi-k3.1-pro`, `free`: `opencode/deepseek-v4.1-flash-free`).
-  - `scripts/opencode-run.sh`: wrapper obligatorio con resolución de `--tier`, soporte de `--dir`, `--archived` por defecto para ejecuciones automatizadas, `timeout` duro (`OPENCODE_HARD_TIMEOUT`, 600 s por defecto) y detección de modelos bloqueados por región (código de salida 66, documentando el bloqueo geográfico de `beam-free`).
+  - `scripts/opencode-run.sh`: wrapper obligatorio con resolución de `--tier`, soporte de `--dir`, `--archived` por defecto para ejecuciones automatizadas, `timeout` duro (`OPENCODE_HARD_TIMEOUT`, 600 s por defecto), guardia anti-recursión (`DELEGATION_DEPTH`, salida 67), exigencia de worktree (`-w`) cuando se usa `--auto`, reutilización de servidor (`OPENCODE_SERVER`), gate determinista opcional (`--gate`, salida 68 si falla) y detección de modelos bloqueados por región (código de salida 66, documentando el bloqueo geográfico de `beam-free`).
 - `tests/opencode_run_test.sh`: pruebas unitarias sin red del wrapper con un binario `opencode` simulado (`OPENCODE_TEST_FAST=1` omite el caso de timeout de 11 s).
 
 ### Cambiado

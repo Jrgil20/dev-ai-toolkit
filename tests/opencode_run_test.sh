@@ -24,6 +24,7 @@ if [ "${STUB_GEO:-0}" = 1 ]; then
 fi
 [ -n "${STUB_STDERR:-}" ] && echo "$STUB_STDERR" >&2
 echo "PWD: $(pwd)"
+echo "DEPTH: ${OPENCODE_DELEGATION_DEPTH:-unset}/${DELEGATION_DEPTH:-unset}"
 echo "ARGS: $*"
 exit "${STUB_EXIT:-0}"
 STUB
@@ -35,6 +36,8 @@ run() {  # run <env assignments...> -- <wrapper args...>: sets OUT, ERR and CODE
   shift
   OUT="$(env -u OPENCODE_HARD_TIMEOUT -u OPENCODE_MODEL_FAST -u OPENCODE_MODEL_MID \
     -u OPENCODE_MODEL_HEAVY -u OPENCODE_MODEL_HEAVY_ALT -u OPENCODE_MODEL_FREE \
+    -u OPENCODE_SERVER -u OPENCODE_DELEGATION_DEPTH -u DELEGATION_DEPTH \
+    -u OPENCODE_MAX_DEPTH -u OPENCODE_ALLOW_AUTO_IN_PLACE \
     PATH="$WORK/bin:$PATH" "${envs[@]}" bash "$SCRIPT" "$@" 2>"$WORK/stderr")"
   CODE=$?
   ERR="$(cat "$WORK/stderr")"
@@ -119,8 +122,46 @@ run OPENCODE_HARD_TIMEOUT=5 -- "hi"
 check "too-small timeout exits 64" [ "$CODE" -eq 64 ]
 run OPENCODE_HARD_TIMEOUT=abc -- "hi"
 check "non-numeric timeout exits 64" [ "$CODE" -eq 64 ]
+# Leading-zero decimal handled safely.
 run OPENCODE_HARD_TIMEOUT=018 -- "hi"
 check "leading-zero timeout accepted as decimal" [ "$CODE" -eq 0 ]
+
+# Recursion guard: increments depth and blocks depth >= max with exit 67.
+run -- "hi"
+check "depth incremented to 1" grep -qF "DEPTH: 1/1" <<<"$OUT"
+run OPENCODE_DELEGATION_DEPTH=1 -- "hi"
+check "recursive delegation exits 67" [ "$CODE" -eq 67 ]
+check "recursive delegation explains refusal" grep -qF "refusing recursive delegation" <<<"$ERR"
+run DELEGATION_DEPTH=1 -- "hi"
+check "generic DELEGATION_DEPTH also exits 67" [ "$CODE" -eq 67 ]
+
+# --auto requires worktree unless explicitly allowed in place.
+run -- --auto "edit files"
+check "--auto without worktree exits 64" [ "$CODE" -eq 64 ]
+check "--auto explains worktree requirement" grep -qF "requires worktree isolation" <<<"$ERR"
+run -- --auto -w fix-auth "edit files"
+check "--auto with -w exits 0" [ "$CODE" -eq 0 ]
+check "--auto with -w forwards flags" grep -qF -- "--auto -w fix-auth edit files" <<<"$OUT"
+run OPENCODE_ALLOW_AUTO_IN_PLACE=1 -- --auto "edit files"
+check "--auto with opt-in exits 0" [ "$CODE" -eq 0 ]
+
+# OPENCODE_SERVER injects --server unless caller overrides with --standalone or --server.
+run OPENCODE_SERVER=http://127.0.0.1:4096 -- "hi"
+check "OPENCODE_SERVER injects --server" grep -qF "ARGS: run --server http://127.0.0.1:4096 --archived -m opencode-go/deepseek-v4.1-flash hi" <<<"$OUT"
+run OPENCODE_SERVER=http://127.0.0.1:4096 -- --standalone "hi"
+check "--standalone suppresses OPENCODE_SERVER" grep -qF "ARGS: run --archived -m opencode-go/deepseek-v4.1-flash --standalone hi" <<<"$OUT"
+
+# --format json passes through cleanly.
+run -- --format json "hi"
+check "--format json forwarded" grep -qF "ARGS: run --archived -m opencode-go/deepseek-v4.1-flash --format json hi" <<<"$OUT"
+
+# Deterministic --gate runs after exit 0 and exits 68 on failure.
+run -- --dir "$WORK/repo" --gate "test -d ." "hi"
+check "passing --gate exits 0" [ "$CODE" -eq 0 ]
+check "passing --gate logs PASSED" grep -qF "gate PASSED" <<<"$ERR"
+run -- --dir "$WORK/repo" --gate "echo boom; exit 2" "hi"
+check "failing --gate exits 68" [ "$CODE" -eq 68 ]
+check "failing --gate includes output" grep -qF "boom" <<<"$ERR"
 
 # Timeout kills hung opencode (skip with OPENCODE_TEST_FAST=1).
 if [ "${OPENCODE_TEST_FAST:-0}" != 1 ]; then
