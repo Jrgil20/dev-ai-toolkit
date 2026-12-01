@@ -1,6 +1,6 @@
 # Catálogo de dev-ai-toolkit
 
-> Generado por `python3 scripts/toolkit.py catalog` el **2026-11-17**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `.gitmodules` y el historial git.
+> Generado por `python3 scripts/toolkit.py catalog` el **2026-12-01**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `.gitmodules` y el historial git.
 >
 > **Estado**: ✅ vigente · ⚠️ vence en ≤30 días · ⛔ vencido (revisar/actualizar) · 🚧 incompleto · 🗄️ obsoleto. Ventanas de revisión: conceptual 12 meses, tooling 6, pricing 3, vendor/comunidad 3.
 
@@ -18,6 +18,7 @@
 | [`deployment-cost-expert`](skills/deployment-cost-expert/SKILL.md) | es | pricing | 2026-11-07 | 2026-11-07 | 2027-02-07 | ✅ vigente |
 | [`executive-summary-cloud`](skills/executive-summary-cloud/SKILL.md) | es | conceptual | 2026-11-07 | 2026-11-07 | 2027-11-07 | ✅ vigente |
 | [`inference-security-hardening`](skills/inference-security-hardening/SKILL.md) | en | tooling | 2026-10-22 | 2026-10-22 | 2027-04-22 | ✅ vigente |
+| [`opencode`](skills/opencode/SKILL.md) | en | tooling | 2026-12-01 | 2026-12-01 | 2027-06-01 | ✅ vigente |
 | [`project-inception`](skills/project-inception/SKILL.md) | es | conceptual | 2026-11-07 | 2026-11-07 | 2027-11-07 | 🚧 incompleto |
 | [`qlora-fine-tuning-guardrails`](skills/qlora-fine-tuning-guardrails/SKILL.md) | en | tooling | 2026-11-12 | 2026-11-12 | 2027-05-12 | ✅ vigente |
 | [`secure-ssh-tunnels`](skills/secure-ssh-tunnels/SKILL.md) | en | tooling | 2026-10-22 | 2026-10-22 | 2027-04-22 | ✅ vigente |
@@ -52,7 +53,6 @@ Siguen la rama upstream: `git submodule update --remote` (o el PR mensual de Dep
 
 | Skill | Stack | Upstream | Rama | Commit fijado | Fecha del commit | Licencia | Revisar antes de | Estado |
 |---|---|---|---|---|---|---|---|---|
-| [`security-audit`](external/cloudflare-security-audit/skills/security-audit/SKILL.md) | general | [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) | main | `c1c8a8c` | 2026-09-14 | MIT | 2027-02-07 | ✅ vigente |
 
 ## Paquetes de la comunidad (`catalog/community.yaml`)
 
