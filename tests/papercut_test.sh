@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# Tests para skills/log-papercut/scripts/papercut.sh.
+# Ejecución: bash tests/papercut_test.sh (sin red ni dependencias externas).
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT="$ROOT/skills/log-papercut/scripts/papercut.sh"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+passed=0
+failed=0
+OUT=""
+ERR=""
+CODE=0
+
+run_cmd() {
+  OUT="$(bash "$SCRIPT" "$@" 2>"$WORK/stderr")"
+  CODE=$?
+  ERR="$(cat "$WORK/stderr")"
+}
+
+# Igual que run_cmd, pero antepone un `date` falso para fijar el timestamp.
+run_cmd_fixed_date() {
+  OUT="$(PATH="$WORK/bin:$PATH" bash "$SCRIPT" "$@" 2>"$WORK/stderr")"
+  CODE=$?
+  ERR="$(cat "$WORK/stderr")"
+}
+
+check() {
+  local desc="$1"; shift
+  if "$@"; then
+    passed=$((passed + 1))
+  else
+    failed=$((failed + 1))
+    echo "FAIL: $desc"
+  fi
+}
+
+contains() { [[ "$1" == *"$2"* ]]; }
+lacks() { [[ "$1" != *"$2"* ]]; }
+matches() { [[ "$1" =~ $2 ]]; }
+file_count() { find "$1" -maxdepth 1 -type f -name '*.md' 2>/dev/null | wc -l | tr -d ' '; }
+
+# --- 0. --help documenta la interfaz y sale 0
+run_cmd --help
+check "--help: sale 0" test "$CODE" -eq 0
+check "--help: documenta --skill" contains "$OUT" "--skill"
+check "--help: documenta --title" contains "$OUT" "--title"
+check "--help: documenta --expected" contains "$OUT" "--expected"
+check "--help: documenta --workaround" contains "$OUT" "--workaround"
+check "--help: documenta --dir" contains "$OUT" "--dir"
+
+# --- 1. Creación completa con --dir temporal
+run_cmd --skill verification-metrics \
+  --title "Catch-rate falla con ledger vacío" \
+  --expected "Sale 2 y explica que el ledger está vacío" \
+  --happened "Sale 0 y no imprime nada" \
+  --workaround "Revisar el CSV a mano" \
+  --fix "Validar que exista al menos una fila" \
+  --agent claude-code \
+  --dir "$WORK/repo-a"
+
+check "creación: sale 0" test "$CODE" -eq 0
+check "creación: reporta la ruta creada" contains "$OUT" "$WORK/repo-a/papercuts/verification-metrics/"
+check "creación: escribe exactamente un reporte" test "$(file_count "$WORK/repo-a/papercuts/verification-metrics")" -eq 1
+
+mapfile -t FILES < <(find "$WORK/repo-a/papercuts/verification-metrics" -maxdepth 1 -type f -name '*.md' | sort)
+REPORT="${FILES[0]:-}"
+FILE_NAME="$(basename "${REPORT:-}")"
+check "nombre: timestamp y slug del título" matches "$FILE_NAME" '^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-catch-rate-falla-con-ledger-vacio\.md$'
+
+CONTENT="$(cat "$REPORT" 2>/dev/null || true)"
+check "campos: fecha" contains "$CONTENT" "- **Fecha**: "
+check "campos: skill" contains "$CONTENT" "- **Skill**: verification-metrics"
+check "campos: agente" contains "$CONTENT" "- **Agente**: claude-code"
+check "campos: estado open" contains "$CONTENT" "- **Estado**: open"
+check "campos: objetivo" contains "$CONTENT" "## Objetivo"
+check "campos: título como objetivo" contains "$CONTENT" "Catch-rate falla con ledger vacío"
+check "campos: esperado" contains "$CONTENT" "## Esperado"
+check "campos: esperado con valor" contains "$CONTENT" "Sale 2 y explica que el ledger está vacío"
+check "campos: ocurrido" contains "$CONTENT" "## Ocurrido"
+check "campos: ocurrido con valor" contains "$CONTENT" "Sale 0 y no imprime nada"
+check "campos: workaround" contains "$CONTENT" "## Workaround"
+check "campos: workaround con valor" contains "$CONTENT" "Revisar el CSV a mano"
+check "campos: fix propuesto" contains "$CONTENT" "## Fix propuesto"
+check "campos: fix con valor" contains "$CONTENT" "Validar que exista al menos una fila"
+
+# --- 2. Slug ASCII en minúsculas: mayúsculas, acentos y puntuación
+run_cmd --skill toolkit \
+  --title "Flag --dry-run NO existe (v2.1)!" \
+  --dir "$WORK/repo-b"
+check "slug: sale 0" test "$CODE" -eq 0
+mapfile -t SLUG_FILES < <(find "$WORK/repo-b/papercuts/toolkit" -maxdepth 1 -type f -name '*.md' | sort)
+SLUG_NAME="$(basename "${SLUG_FILES[0]:-}")"
+check "slug: normaliza ASCII y minúsculas" matches "$SLUG_NAME" '^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-flag-dry-run-no-existe-v2-1\.md$'
+
+# --- 3. Nunca sobrescribe (timestamp fijo para forzar colisión)
+mkdir -p "$WORK/bin"
+cat > "$WORK/bin/date" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "+%Y-%m-%d-%H%M%S" ]]; then
+  printf '2026-12-02-101112\n'
+else
+  printf '2026-12-02 10:11:12\n'
+fi
+EOF
+chmod +x "$WORK/bin/date"
+
+run_cmd_fixed_date --skill test-skill --title "Colisión" --dir "$WORK/repo-c"
+FIRST="$WORK/repo-c/papercuts/test-skill/2026-12-02-101112-colision.md"
+check "no sobrescritura: primer reporte creado" test -f "$FIRST"
+cp "$FIRST" "$WORK/first.bak"
+
+run_cmd_fixed_date --skill test-skill --title "Colisión" --dir "$WORK/repo-c"
+check "no sobrescritura: segundo intento sale distinto de 0" test "$CODE" -ne 0
+check "no sobrescritura: explica que ya existe" contains "$ERR" "existe"
+check "no sobrescritura: conserva el contenido original" cmp -s "$FIRST" "$WORK/first.bak"
+check "no sobrescritura: no crea archivos extra" test "$(file_count "$WORK/repo-c/papercuts/test-skill")" -eq 1
+
+# --- 4. Skill inválido -> exit 2 y no escribe nada
+run_cmd --skill "Bad_Skill" --title "Nombre inválido" --dir "$WORK/repo-d"
+check "skill inválido: sale 2" test "$CODE" -eq 2
+check "skill inválido: explica el formato" contains "$ERR" "skill"
+check "skill inválido: no crea directorio" test ! -e "$WORK/repo-d/papercuts/Bad_Skill"
+
+# --- 5. Argumentos inválidos -> exit 2
+run_cmd --title "Sin skill" --dir "$WORK/repo-e"
+check "sin --skill: sale 2" test "$CODE" -eq 2
+
+run_cmd --skill toolkit --title "" --dir "$WORK/repo-e"
+check "título vacío: sale 2" test "$CODE" -eq 2
+
+run_cmd --skill toolkit --title "Opción desconocida" --bogus --dir "$WORK/repo-e"
+check "opción desconocida: sale 2" test "$CODE" -eq 2
+
+# --- 6. Campos opcionales ausentes usan marcador explícito
+run_cmd --skill toolkit --title "Reporte mínimo" --dir "$WORK/repo-f"
+check "mínimo: sale 0" test "$CODE" -eq 0
+mapfile -t MIN_FILES < <(find "$WORK/repo-f/papercuts/toolkit" -maxdepth 1 -type f -name '*.md' | sort)
+MIN_CONTENT="$(cat "${MIN_FILES[0]:-}" 2>/dev/null || true)"
+check "mínimo: estado open" contains "$MIN_CONTENT" "- **Estado**: open"
+check "mínimo: workaround no informado" contains "$MIN_CONTENT" "## Workaround"
+check "mínimo: conserva todas las secciones" contains "$MIN_CONTENT" "## Fix propuesto"
+
+echo "papercut_test: $passed passed, $failed failed"
+(( failed == 0 ))
