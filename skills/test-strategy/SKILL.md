@@ -3,8 +3,8 @@ name: test-strategy
 description: Diseño de tests con priorización determinista (qué testear primero), patrón AAA, nomenclatura estándar y estructura por tipo de test. Usar siempre que el usuario pida escribir tests, "agrega tests para X", "¿cómo testeo esto?", "necesito cobertura", o cuando se implemente lógica nueva sin tests, incluso si el usuario no los pidió explícitamente (proponerlos).
 metadata:
   added: "2026-07-01"
-  updated: "2026-07-01"
-  review-by: "2027-07-01"
+  updated: "2026-12-02"
+  review-by: "2027-12-02"
   volatility: "conceptual"
   status: "active"
   lang: "es"
@@ -22,7 +22,7 @@ Al decidir qué testear primero:
 1. **Lógica de dominio / reglas de negocio** — el código que decide, calcula o valida.
 2. **Casos borde conocidos** — nulos, vacíos, límites numéricos, colecciones de 0/1/N elementos.
 3. **Manejo de errores** — que los fallos esperados produzcan el error correcto, no otro.
-4. **Integraciones críticas** — persistencia y contratos con servicios externos (con dobles de test).
+4. **Integraciones críticas** — persistencia real en contenedores efímeros y contratos con servicios externos (fakes estrictos + contract tests; ver `real-integration-testing`).
 5. **Camino feliz de orquestación** — casos de uso end-to-end.
 
 NO priorices: getters/setters, código trivial de framework, UI puramente presentacional.
@@ -53,6 +53,15 @@ Formato: `test_<comportamiento>_<condición>` en el idioma del codebase.
 - **Stub** para respuestas fijas de dependencias (repos en memoria).
 - **Mock** solo cuando el comportamiento a verificar ES la interacción (ej: "se envió la notificación").
 - Nunca mockees lo que estás testeando; nunca mockees tipos que no posees (envuelve primero en un puerto/adapter).
+
+## Rigor anti-slop
+
+Para lógica crítica o código generado por agentes de IA, eleva el rigor más allá de ejemplos fijos:
+
+- **`mutation-testing`:** mide verificación real sobre el diff (no cobertura de líneas) buscando > 80 % en dominio crítico.
+- **`property-based-testing`:** valida invariantes y propiedades matemáticas/de negocio en lugar de solo ejemplos elegidos por el implementador.
+- **`real-integration-testing`:** cero mocks por defecto en repositorios, DB y colas (Testcontainers, fakes estrictos y contract testing).
+- **`anti-slop-pipeline`:** conecta estas capas en un embudo *cheapest-first* de 4 capas antes de la revisión humana.
 
 ## Formato de salida al proponer una estrategia
 

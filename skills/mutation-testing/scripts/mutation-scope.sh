@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+# Detecta la herramienta de mutation testing del proyecto y genera (u opcionalmente ejecuta)
+# un comando incremental acotado a los archivos de producción modificados respecto a --base.
+#
+# Uso:
+#   mutation-scope.sh [--base REF] [--include REGEX] [--tool auto|stryker|mutmut|pitest|cargo-mutants] [--run] [-h]
+#
+# Opciones:
+#   --base REF        Referencia git base (por defecto: origin/main, o main si no existe).
+#   --include REGEX   Filtra los archivos cambiados por expresión regular extendida (ERE).
+#   --tool NOMBRE     Fuerza la herramienta: auto (defecto), stryker, mutmut, pitest, cargo-mutants.
+#   --run             Ejecuta el comando generado (por defecto solo imprime el plan y comando).
+#   -h, --help        Muestra esta ayuda.
+#
+# Códigos de salida:
+#   0  Comando generado (o ejecutado con éxito), o no hay archivos de producción cambiados.
+#   1  Falló la ejecución con --run.
+#   2  Error de uso, falta git o no existe la referencia base.
+#   3  No se detectó ninguna herramienta de mutation testing configurada.
+set -euo pipefail
+
+usage() {
+  awk 'NR>1 { if ($0 ~ /^#/) { sub(/^# ?/, ""); print } else exit }' "$0"
+}
+
+BASE=""
+INCLUDE=""
+TOOL="auto"
+DO_RUN=0
+
+while (( $# )); do
+  case "$1" in
+    --base)
+      shift
+      [[ $# -gt 0 ]] || { echo "Error: --base requiere un argumento." >&2; exit 2; }
+      BASE="$1"
+      ;;
+    --base=*) BASE="${1#--base=}" ;;
+    --include)
+      shift
+      [[ $# -gt 0 ]] || { echo "Error: --include requiere una expresión regular." >&2; exit 2; }
+      INCLUDE="$1"
+      ;;
+    --include=*) INCLUDE="${1#--include=}" ;;
+    --tool)
+      shift
+      [[ $# -gt 0 ]] || { echo "Error: --tool requiere un valor." >&2; exit 2; }
+      TOOL="$1"
+      ;;
+    --tool=*) TOOL="${1#--tool=}" ;;
+    --run) DO_RUN=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *)
+      echo "Error: opción desconocida: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+case "$TOOL" in
+  auto|stryker|mutmut|pitest|cargo-mutants) ;;
+  *)
+    echo "Error: herramienta no soportada: $TOOL (usa auto|stryker|mutmut|pitest|cargo-mutants)." >&2
+    exit 2
+    ;;
+esac
+
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "Error: el directorio actual no es un repositorio git." >&2
+  exit 2
+fi
+
+if [[ -z "$BASE" ]]; then
+  if git rev-parse --verify --quiet "origin/main^{commit}" >/dev/null; then
+    BASE="origin/main"
+  elif git rev-parse --verify --quiet "main^{commit}" >/dev/null; then
+    BASE="main"
+  else
+    echo "Error: no se encontró 'origin/main' ni 'main'. Especifica --base <ref>." >&2
+    exit 2
+  fi
+else
+  if ! git rev-parse --verify --quiet "${BASE}^{commit}" >/dev/null; then
+    echo "Error: la referencia base '$BASE' no existe en este repositorio." >&2
+    exit 2
+  fi
+fi
+
+detect_tool() {
+  if compgen -G "stryker.conf*" >/dev/null || compgen -G "stryker.config*" >/dev/null \
+     || ( [[ -f package.json ]] && grep -q '"@stryker-mutator/core"' package.json 2>/dev/null ); then
+    echo "stryker"
+    return 0
+  fi
+  if ( [[ -f pom.xml ]] && grep -q "pitest" pom.xml 2>/dev/null ) \
+     || ( [[ -f build.gradle ]] && grep -q "pitest" build.gradle 2>/dev/null ) \
+     || ( [[ -f build.gradle.kts ]] && grep -q "pitest" build.gradle.kts 2>/dev/null ); then
+    echo "pitest"
+    return 0
+  fi
+  if ( [[ -f pyproject.toml ]] && grep -q "mutmut" pyproject.toml 2>/dev/null ) \
+     || ( [[ -f setup.cfg ]] && grep -q "mutmut" setup.cfg 2>/dev/null ); then
+    echo "mutmut"
+    return 0
+  fi
+  if [[ -f .cargo/mutants.toml ]] || ( [[ -f Cargo.toml ]] && command -v cargo-mutants >/dev/null 2>&1 ); then
+    echo "cargo-mutants"
+    return 0
+  fi
+  return 1
+}
+
+if [[ "$TOOL" == "auto" ]]; then
+  if ! TOOL="$(detect_tool)"; then
+    cat >&2 <<'EOF'
+Error: no se detectó ninguna herramienta de mutation testing en este proyecto.
+Sugerencias de instalación según stack:
+  - JS/TS:  pnpm add -D @stryker-mutator/core && pnpm exec stryker init
+  - Python: pip install mutmut  (y configurar [tool.mutmut] en pyproject.toml)
+  - Java:   agregar plugin org.pitest:pitest-maven (pom.xml) o info.solidsoft.pitest (build.gradle)
+  - Rust:   cargo install cargo-mutants
+EOF
+    exit 3
+  fi
+fi
+
+is_test_file() {
+  local f="$1"
+  local base="${f##*/}"
+  local lower="${f,,}"
+  local lower_base="${base,,}"
+  [[ "$lower" == *"/__tests__/"* || "$lower" == "__tests__/"* ]] && return 0
+  [[ "$lower" == *"/tests/"* || "$lower" == "tests/"* ]] && return 0
+  [[ "$lower" == *"/test/"* || "$lower" == "test/"* ]] && return 0
+  [[ "$lower" == *"src/test/"* ]] && return 0
+  [[ "$lower_base" == *".test."* || "$lower_base" == *".spec."* ]] && return 0
+  [[ "$lower_base" == *"_test."* || "$lower_base" == "test_"* ]] && return 0
+  [[ "$base" == *Test.java || "$base" == *Tests.java || "$base" == *IT.java ]] && return 0
+  [[ "$base" == *Test.kt || "$base" == *Spec.kt ]] && return 0
+  return 1
+}
+
+matches_ext() {
+  local f="$1"
+  case "$TOOL" in
+    stryker)
+      [[ "$f" == *.ts || "$f" == *.tsx || "$f" == *.js || "$f" == *.jsx || "$f" == *.mjs || "$f" == *.cjs ]]
+      ;;
+    mutmut)
+      [[ "$f" == *.py ]]
+      ;;
+    pitest)
+      [[ "$f" == *.java || "$f" == *.kt ]]
+      ;;
+    cargo-mutants)
+      [[ "$f" == *.rs ]]
+      ;;
+  esac
+}
+
+MERGE_BASE="$(git merge-base "$BASE" HEAD 2>/dev/null || printf '%s' "$BASE")"
+mapfile -t RAW_FILES < <(git -c core.quotePath=false diff --name-only --diff-filter=AMR "$MERGE_BASE")
+
+FILES=()
+for f in "${RAW_FILES[@]}"; do
+  [[ -n "$f" ]] || continue
+  matches_ext "$f" || continue
+  is_test_file "$f" && continue
+  if [[ -n "$INCLUDE" ]]; then
+    if ! printf '%s\n' "$f" | grep -Eq -- "$INCLUDE"; then
+      continue
+    fi
+  fi
+  FILES+=("$f")
+done
+
+if (( ${#FILES[@]} == 0 )); then
+  echo "Herramienta: $TOOL"
+  echo "Base: $BASE"
+  echo "No hay archivos de producción cambiados que coincidan con el filtro."
+  exit 0
+fi
+
+js_runner_prefix() {
+  if [[ -f pnpm-lock.yaml ]]; then
+    echo "pnpm exec"
+  elif [[ -f yarn.lock ]]; then
+    echo "yarn"
+  else
+    echo "npx"
+  fi
+}
+
+java_to_fqcn() {
+  local f="$1"
+  local rel="$f"
+  rel="${rel#*src/main/java/}"
+  rel="${rel#*src/main/kotlin/}"
+  rel="${rel%.java}"
+  rel="${rel%.kt}"
+  printf '%s' "${rel//\//.}"
+}
+
+echo "Herramienta: $TOOL"
+echo "Base: $BASE"
+echo "Archivos objetivo (${#FILES[@]}):"
+for f in "${FILES[@]}"; do
+  echo "  - $f"
+done
+
+case "$TOOL" in
+  stryker)
+    PREFIX="$(js_runner_prefix)"
+    MUTATE_LIST="$(IFS=,; echo "${FILES[*]}")"
+    CMD="$PREFIX stryker run --incremental --mutate \"$MUTATE_LIST\""
+    echo "Reporte esperado: reports/mutation/mutation.json (habilitar reporter 'json' en stryker.config)"
+    echo "Comando:"
+    echo "  $CMD"
+    if (( DO_RUN )); then
+      read -r -a PREFIX_ARR <<< "$PREFIX"
+      "${PREFIX_ARR[@]}" stryker run --incremental --mutate "$MUTATE_LIST"
+    fi
+    ;;
+
+  mutmut)
+    PY_PATHS=""
+    for f in "${FILES[@]}"; do
+      if [[ -n "$PY_PATHS" ]]; then
+        PY_PATHS+=", "
+      fi
+      PY_PATHS+="\"$f\""
+    done
+    echo "Reporte esperado: salida de 'mutmut results' y 'mutmut show <id>'"
+    echo "Configuración sugerida en pyproject.toml (mutmut v3 acota desde configuración):"
+    echo "  [tool.mutmut]"
+    echo "  source_paths = [$PY_PATHS]"
+    echo "Comando:"
+    echo "  mutmut run"
+    if (( DO_RUN )); then
+      mutmut run
+    fi
+    ;;
+
+  pitest)
+    FQCNS=()
+    for f in "${FILES[@]}"; do
+      FQCNS+=("$(java_to_fqcn "$f")")
+    done
+    FQCN_CSV="$(IFS=,; echo "${FQCNS[*]}")"
+    if [[ -f pom.xml ]]; then
+      CMD="mvn test-compile org.pitest:pitest-maven:mutationCoverage -DtargetClasses=\"$FQCN_CSV\""
+      echo "Reporte esperado: target/pit-reports/"
+      echo "Comando:"
+      echo "  $CMD"
+      if (( DO_RUN )); then
+        mvn test-compile org.pitest:pitest-maven:mutationCoverage "-DtargetClasses=$FQCN_CSV"
+      fi
+    else
+      echo "Reporte esperado: build/reports/pitest/"
+      echo "Clases FQCN objetivo para configurar en pitest { targetClasses = [...] }:"
+      for c in "${FQCNS[@]}"; do
+        echo "  - $c"
+      done
+      echo "Comando:"
+      echo "  ./gradlew pitest"
+      if (( DO_RUN )); then
+        ./gradlew pitest
+      fi
+    fi
+    ;;
+
+  cargo-mutants)
+    DIFF_FILE="$(mktemp "${TMPDIR:-/tmp}/cargo-mutants-diff.XXXXXX.patch")"
+    trap 'rm -f "$DIFF_FILE"' EXIT
+    git -c core.quotePath=false diff "$MERGE_BASE" -- "${FILES[@]}" > "$DIFF_FILE"
+    echo "Reporte esperado: mutants.out/"
+    echo "Comando:"
+    echo "  cargo mutants --in-diff <archivo-diff>"
+    echo "  (ejemplo: cargo mutants --in-diff <(git diff $MERGE_BASE -- ${FILES[*]}))"
+    if (( DO_RUN )); then
+      cargo mutants --in-diff "$DIFF_FILE"
+    fi
+    ;;
+esac

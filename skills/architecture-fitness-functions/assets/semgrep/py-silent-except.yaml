@@ -1,0 +1,21 @@
+rules:
+  - id: py-silent-except
+    languages: [python]
+    severity: ERROR
+    message: "No silencies excepciones con 'except: pass' o 'except Exception: pass'."
+    pattern-either:
+      - pattern: |
+          try:
+            ...
+          except:
+            pass
+      - pattern: |
+          try:
+            ...
+          except Exception:
+            pass
+      - pattern: |
+          try:
+            ...
+          except Exception as $E:
+            pass

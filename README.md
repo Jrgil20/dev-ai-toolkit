@@ -18,6 +18,7 @@ Base personal de **skills** (portables) y **subagentes** (adaptadores por herram
 dev-ai-toolkit/
 ├── README.md · CATALOG.md (generado) · CHANGELOG.md
 ├── install.sh                       # symlinks → ~/.claude/ (o ./.claude con --project)
+├── verify-pipeline.conf             # pipeline anti-slop dogfooding de este repositorio
 ├── scripts/toolkit.py               # validate (spec + fechas + vencidos) · catalog (genera CATALOG.md)
 ├── .github/workflows/skills-health.yml  # valida en PR + issue mensual con lo vencido/atrasado
 ├── .github/dependabot.yml           # PR mensual si un submódulo de external/ tiene cambios
@@ -35,7 +36,14 @@ dev-ai-toolkit/
 │   ├── agy/                          # delegar a Antigravity CLI en modo API key (scripts/agy-run.sh)
 │   ├── project-inception/           # 🚧 falta references/templates.md
 │   ├── deployment-cost-expert/      # precios en references/pricing-snapshot.md (fecha por fila)
-│   └── executive-summary-cloud/
+│   ├── executive-summary-cloud/
+│   ├── anti-slop-pipeline/          # marco y runner de verificación en 4 capas (scripts/verify-pipeline.sh)
+│   ├── architecture-fitness-functions/ # reglas Semgrep, dependency-cruiser e import-linter (Capa 1)
+│   ├── adversarial-verification/    # separación de contexto + bloqueo de oráculos (scripts/oracle-lock.sh)
+│   ├── property-based-testing/      # PBT sobre invariantes: fast-check, Hypothesis, proptest (Capa 3)
+│   ├── mutation-testing/            # mutación incremental + reporte de sobrevivientes (Capa 3)
+│   ├── real-integration-testing/    # cero mocks por defecto, Testcontainers y mock-audit.sh (Capa 4)
+│   └── verification-metrics/        # 4 métricas empíricas: catch-rate.sh y rework-rate.sh
 ├── standalone/                      # PROPIOS autocontenidos — se instalan aparte
 │   └── ai-first-security-auditor/   # auditoría + remediación (scripts/ + references/)
 ├── external/                        # TERCEROS como submódulos git (siguen la rama upstream)
@@ -51,7 +59,24 @@ dev-ai-toolkit/
     ├── code-reviewer.md             # read-only · precarga code-review + clean-architecture
     ├── test-runner.md               # Bash · model: haiku · resumen compacto
     ├── arch-auditor.md              # read-only · precarga clean-architecture + ddd-patterns
-    └── usage-extractor.md           # model: haiku · precarga ai-usage-report
+    ├── usage-extractor.md           # model: haiku · precarga ai-usage-report
+    └── falsifier.md                 # verificador adversarial en contexto limpio · adversarial-verification + PBT
+```
+
+## Verificación anti-slop
+
+Marco determinista y adversarial en **4 capas (*cheapest-first*)** para mantener velocidad de generación sin caer en *AI slop*. Punto de entrada: [`skills/anti-slop-pipeline/SKILL.md`](skills/anti-slop-pipeline/SKILL.md) (y [`verify-pipeline.conf`](verify-pipeline.conf) para este mismo repositorio):
+
+| Capa | Enfoque | Skills |
+|---|---|---|
+| **1. Estática y Arquitectura** | Tipos, límites de capas, reglas Semgrep, integridad de `.oracle-lock` | `architecture-fitness-functions`, `adversarial-verification` |
+| **2. Revisión IA con Grafo** | Revisión estructurada e impacto en *callers* fuera del diff | `code-review`, `anti-slop-pipeline` |
+| **3. Rigor de Comportamiento** | Invariantes (PBT) y *mutation testing* incremental sobre el diff | `property-based-testing`, `mutation-testing` |
+| **4. Runtime / Integración** | Cero mocks por defecto, Testcontainers y contract testing | `real-integration-testing` |
+| **Transversal** | Separación de contexto (agente `falsifier`) y 4 métricas empíricas | `adversarial-verification`, `verification-metrics` |
+
+```bash
+bash skills/anti-slop-pipeline/scripts/verify-pipeline.sh
 ```
 
 ## Fechas y obsolescencia
