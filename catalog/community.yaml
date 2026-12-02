@@ -4,6 +4,9 @@
 # detectar obsolescencia. `scripts/toolkit.py validate` avisa cuando
 # `review-by` ya pasó; `scripts/toolkit.py catalog` genera CATALOG.md.
 #
+# Los recursos anti-AI-slop de frontend/UI viven aparte, como registro de solo
+# metadata y con instalación bajo demanda: catalog/frontend-anti-slop.yaml.
+#
 # Campos:
 #   id               identificador estable de la entrada
 #   repo             owner/name en GitHub

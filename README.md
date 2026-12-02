@@ -26,7 +26,8 @@ dev-ai-toolkit/
 │   ├── maintenance.md               # política de fechas, revisión y re-sync de vendor/
 │   └── agent-installation-spec.md   # instalación nativa en 14+ agentes (matriz Gentle-AI)
 ├── catalog/
-│   └── community.yaml               # paquetes de la comunidad: commit, fecha verificada, instalación
+│   ├── community.yaml               # paquetes de la comunidad: commit, fecha verificada, instalación
+│   └── frontend-anti-slop.yaml      # recursos anti-slop UI: solo metadata, instalación bajo demanda
 ├── skills/                          # PROPIOS — se instalan con install.sh
 │   ├── code-review/ · test-strategy/ · commit-and-pr/ · tech-docs/
 │   ├── clean-architecture/ · ddd-patterns/          (+ references/ bajo demanda)
@@ -79,6 +80,21 @@ Marco determinista y adversarial en **4 capas (*cheapest-first*)** para mantener
 bash skills/anti-slop-pipeline/scripts/verify-pipeline.sh
 ```
 
+## Anti-slop de interfaz (frontend/UI, bajo demanda)
+
+Catálogo de recursos externos para UI registrado **solo como metadata**: `install.sh` no los instala, clona ni enlaza. Se activan cuando un proyecto o tarea concreta lo requiere (*Lazy Install*) y **nunca se combinan dos skills generativas de diseño en la misma sesión**; sus reglas estéticas chocan y desperdician contexto.
+
+| Capa | Recursos | Uso |
+|---|---|---|
+| 1. Especificación declarativa | `awesome-design-md`, `official-design-md` | Anclar `DESIGN.md` (tokens, tipografía, Do/Don't) antes de generar. |
+| 2. Auditoría y detección | `impeccable`, `hallmark`, `opencode-power-pack/ai-slop` | Brownfield: auditar, refactorizar y pulir; sin Chromium si no hace falta. |
+| 3. Generación | `ui-ux-pro-max-skill`, `taste-skill`, `taste-skill-classics` | Greenfield: elegir **una** y fijar la dirección de arte. |
+| Referencia | `Anti-Slop-FrontEnd` | Solo extraer checklists; no instalar el bloque completo. |
+
+Registro completo (propósito, comando de instalación bajo demanda, dependencias, disparadores y exclusiones) en [`CATALOG.md`](CATALOG.md#recursos-externos-anti-ai-slop-para-frontendui-bajo-demanda) y su fuente [`catalog/frontend-anti-slop.yaml`](catalog/frontend-anti-slop.yaml). `python3 scripts/toolkit.py external` compara el commit fijado de cada recurso con el HEAD upstream vía `git ls-remote`, sin clonar; el chequeo mensual lo incluye en el issue `stale-skills`.
+
+**Jerarquía obligatoria:** Funcionalidad > Seguridad > Respetar UI/Design System existente > Estética anti-slop.
+
 ## Fechas y obsolescencia
 
 Cada `SKILL.md` propio lleva en su frontmatter (campo `metadata` del spec):
@@ -98,10 +114,10 @@ metadata:
 pip install pyyaml
 python3 scripts/toolkit.py validate     # errores + vencidos + por vencer
 python3 scripts/toolkit.py catalog      # regenera CATALOG.md
-python3 scripts/toolkit.py external     # ¿los submódulos de external/ están al día con upstream?
+python3 scripts/toolkit.py external     # ¿submódulos y recursos bajo demanda al día con upstream?
 ```
 
-Las copias de `vendor/` registran su origen en `SOURCE.md` (repo, commit, fecha, licencia, `review-by`); los submódulos de `external/` y los paquetes enlazados, en `catalog/community.yaml`. El día 1 de cada mes, GitHub Actions abre un issue `stale-skills` si algo venció.
+Las copias de `vendor/` registran su origen en `SOURCE.md` (repo, commit, fecha, licencia, `review-by`); los submódulos de `external/` y los paquetes enlazados, en `catalog/community.yaml`. El día 1 de cada mes, GitHub Actions abre un issue `stale-skills` si algo venció o si un recurso externo tiene commits nuevos upstream.
 
 ## Skills de la comunidad
 
@@ -118,6 +134,8 @@ Las copias de `vendor/` registran su origen en `SOURCE.md` (repo, commit, fecha,
 | [SpillwaveSolutions/design-doc-mermaid](https://github.com/SpillwaveSolutions/design-doc-mermaid) | Completo en `vendor/` | Diagramas Mermaid y design docs desde código |
 
 Comandos de instalación, commits verificados y candidatos (Supabase, Vercel) en [catalog/community.yaml](catalog/community.yaml).
+
+Los recursos anti-slop de frontend/UI no se incorporan al kit: se registran aparte, sin instalar nada, en [catalog/frontend-anti-slop.yaml](catalog/frontend-anti-slop.yaml) y se resumen en [CATALOG.md](CATALOG.md#recursos-externos-anti-ai-slop-para-frontendui-bajo-demanda).
 
 ## Diseño de ahorro de tokens
 
@@ -168,7 +186,7 @@ git pull --recurse-submodules                # lo propio + la versión de extern
 git submodule update --remote                # traer lo último de Cloudflare (y otros upstream) ya mismo
 ```
 
-Lo normal es lo primero: cada mes Dependabot abre un PR que mueve los submódulos al último commit upstream, lo revisas, lo mergeas y te llega con `git pull --recurse-submodules`. `python3 scripts/toolkit.py external` dice si algún submódulo va atrasado.
+Lo normal es lo primero: cada mes Dependabot abre un PR que mueve los submódulos al último commit upstream, lo revisas, lo mergeas y te llega con `git pull --recurse-submodules`. `python3 scripts/toolkit.py external` dice si algún submódulo o recurso externo bajo demanda va atrasado; para el registro lazy solo compara commits, sin clonar.
 
 Los symlinks apuntan al repo: `git pull` propaga cambios sin reinstalar. Si ya existe un skill con el mismo nombre, se omite con `[WARN]` (nunca se sobreescribe). Verifica con `/skills` y `/agents`. Los skills de `standalone/` se instalan aparte (ver su README).
 
@@ -200,6 +218,8 @@ Sube la carpeta del skill en Configuración → Capacidades. Los subagentes no a
 | "audita la seguridad del servidor de inferencia/VLM" | `inference-security-hardening` |
 | "configura un túnel SSH para la GPU/cámara" | `secure-ssh-tunnels` |
 | "delega esto a Antigravity", "pídele a agy que…" | `agy` (exige modo API key de Gemini) |
+| "audita la UI de este dashboard" | `impeccable` (`audit`) o `hallmark` (`sloplint --render`), en fase 2 |
+| "haz una landing page desde cero" | UNA skill generativa: `ui-ux-pro-max-skill` o `taste-skill` (+ `DESIGN.md` como ancla) |
 | "audita la seguridad de este MVP hecho con IA" | `standalone/ai-first-security-auditor` |
 | "haz una auditoría de seguridad completa de este repo" / "¿este endpoint es explotable?" | `security-audit` (Cloudflare, `external/`) |
 | "la política RLS no deja leer a este tenant" (proyecto con Supabase) | `supabase` (pack `supabase`) |
