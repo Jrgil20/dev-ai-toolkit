@@ -5,8 +5,8 @@ upstream-commit: "c36d83503d2ba9c1e51638dc2d8a34758a377dea"
 upstream-commit-date: "2026-08-24"
 upstream-version: "n/a"
 license: "MIT (declarada en README; upstream no incluye archivo LICENSE)"
-synced: "2026-11-07"
-review-by: "2027-02-07"
+synced: "2026-12-02"
+review-by: "2027-03-02"
 modified: "no"
 ---
 

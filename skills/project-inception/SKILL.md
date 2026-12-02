@@ -3,10 +3,10 @@ name: project-inception
 description: Transforma una idea cruda de proyecto en documentación fundacional completa antes de escribir código - visión, alcance (in/out), requisitos funcionales RF-XXX con prioridad MoSCoW, requisitos no funcionales con métricas, features con trazabilidad y stack sugerido. Usa este skill SIEMPRE que el usuario tenga una idea de app, sistema, bot o producto sin documentación previa y diga cosas como "tengo una idea", "quiero arrancar/empezar un proyecto", "ayúdame a sacar los requisitos/requerimientos", "definir el alcance", "darle forma a mi idea", "qué debería tener mi app", "levantamiento de requisitos", "documentación inicial" o "definir el MVP" - incluso si solo describe informalmente lo que quiere construir sin pedir documentos explícitamente. También aplica en inglés ("I have an idea for...", "help me define requirements/scope").
 metadata:
   added: "2026-11-07"
-  updated: "2026-11-07"
-  review-by: "2027-11-07"
+  updated: "2026-12-02"
+  review-by: "2027-12-02"
   volatility: "conceptual"
-  status: "incomplete"
+  status: "active"
   lang: "es"
   origin: "claude.ai account skill (fecha de creación original desconocida)"
 ---

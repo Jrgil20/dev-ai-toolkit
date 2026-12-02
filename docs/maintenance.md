@@ -1,6 +1,6 @@
 # Mantenimiento: fechas, vigencia y obsolescencia
 
-> **Última revisión:** 2026-11-07
+> **Última revisión:** 2026-12-02
 
 Los skills envejecen a ritmos distintos: un principio de Clean Architecture dura años, un precio de hosting dura semanas. Este repo registra **cuándo** se escribió o verificó cada cosa y **hasta cuándo** se considera confiable, para detectar lo obsoleto antes de que cause un error.
 
@@ -112,5 +112,4 @@ Agrega una entrada a `catalog/community.yaml` con el commit que revisaste, la fe
 
 ## 6. Pendientes conocidos
 
-- `skills/project-inception`: falta `references/templates.md` (la copia de claude.ai solo traía el `SKILL.md`). Hasta agregarlo queda `status: "incomplete"`.
 - El repo no declara una licencia propia (`LICENSE`). Las copias de `vendor/` conservan sus licencias, pero el contenido propio queda "todos los derechos reservados" hasta que elijas una.
