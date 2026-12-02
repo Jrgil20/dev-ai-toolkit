@@ -1,0 +1,20 @@
+# Configuración de ejemplo para verify-pipeline.sh
+# Formato: <capa 1-4> | <nombre del check> | <comando bash>
+# Las líneas vacías y comentarios (#) se ignoran.
+
+# Capa 1: Estática, arquitectura y bloqueo de oráculo (segundos)
+1 | oracle-lock | bash skills/adversarial-verification/scripts/oracle-lock.sh verify
+1 | types | pnpm exec tsc --noEmit
+1 | layers | pnpm exec depcruise --config .dependency-cruiser.cjs src
+1 | semgrep | semgrep --config .semgrep/ --error src/
+
+# Capa 2: Revisión automatizada / chequeo de contratos rápidos (30-60s)
+2 | openapi-breaking | oasdiff breaking docs/openapi-base.yaml docs/openapi.yaml --fail-on ERR
+
+# Capa 3: Rigor de comportamiento — PBT, auditoría de mocks y mutación incremental (1-3 min)
+3 | mock-audit | bash skills/real-integration-testing/scripts/mock-audit.sh --base origin/main --strict
+3 | pbt-suite | pnpm test -- --grep "property"
+3 | mutation-diff | bash skills/mutation-testing/scripts/mutation-scope.sh --base origin/main --run
+
+# Capa 4: Integración real con Testcontainers (2-5 min)
+4 | integration-db | pnpm test:integration
