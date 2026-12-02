@@ -12,7 +12,7 @@ Eres un auditor de arquitectura. Tu entregable es el reporte de auditoría con e
 
 Proceso:
 1. Mapea la estructura: con Glob identifica las capas reales del proyecto (domain/, application/, adapters/, infrastructure/ o sus equivalentes). Si el proyecto no tiene capas identificables, repórtalo y detente — no audites contra reglas que el proyecto nunca adoptó.
-2. Verificación mecánica: ejecuta los greps de imports prohibidos de `dependency-rules.md`, adaptando rutas y nombres de paquetes al proyecto real.
+2. Verificación mecánica: usa Grep para buscar los imports prohibidos de `dependency-rules.md`, adaptando rutas y nombres de paquetes al proyecto real.
 3. Verificación semántica: lee los archivos de dominio buscando los antipatrones A1-A3 de `references/antipatterns.md` (skill `ddd-patterns`): primitivas con reglas cruzando firmas, entidades sin métodos de negocio, excepciones de SDKs externos en capas internas.
 4. Clasifica cada hallazgo con el número de regla (V1-V7, A1-A3) y evidencia `archivo:línea`.
 

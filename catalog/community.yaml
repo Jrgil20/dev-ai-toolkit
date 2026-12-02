@@ -139,8 +139,8 @@ entries:
     upstream-commit: "c36d835"
     upstream-commit-date: "2026-08-24"
     upstream-version: "n/a"
-    verified: "2026-11-07"
-    review-by: "2027-02-07"
+    verified: "2026-12-02"
+    review-by: "2027-03-02"
     vendored: [design-doc-mermaid]
     recommended:
       - name: design-doc-mermaid
@@ -187,11 +187,11 @@ entries:
     license: MIT
     submodule: external/netlify-context-and-tools
     stack: netlify
-    upstream-commit: "c7ef213"
-    upstream-commit-date: "2026-11-05"
+    upstream-commit: "eb34416"
+    upstream-commit-date: "2026-12-02"
     upstream-version: "n/a"
-    verified: "2026-11-07"
-    review-by: "2027-02-07"
+    verified: "2026-12-02"
+    review-by: "2027-03-02"
     vendored: []
     recommended:
       - name: netlify-deploy
@@ -217,11 +217,11 @@ entries:
     license: MIT (declarada en README, sin archivo LICENSE)
     submodule: external/vercel-agent-skills
     stack: react, vercel
-    upstream-commit: "1a2c79d"
-    upstream-commit-date: "2026-10-27"
+    upstream-commit: "5a37a63"
+    upstream-commit-date: "2026-11-20"
     upstream-version: "n/a"
-    verified: "2026-11-07"
-    review-by: "2027-02-07"
+    verified: "2026-12-02"
+    review-by: "2027-03-02"
     vendored: []
     recommended:
       - name: react-best-practices

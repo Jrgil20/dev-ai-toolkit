@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-02 — Revisión de vigencia
+
+### Cambiado
+- `skills/project-inception`: agregadas las seis plantillas referenciadas; el skill pasa a `active` y actualiza sus fechas de revisión.
+- `adapters/claude-code/agents/`: precisadas instrucciones de búsqueda, evidencia, selección de tests y redacción de datos sensibles.
+- `external/netlify-context-and-tools` y `external/vercel-agent-skills`: actualizados a los commits revisados; metadatos de upstream y verificación renovados.
+- `vendor/design-doc-mermaid`: verificada la copia contra upstream sin cambios de contenido; renovadas sus fechas de sincronización y revisión.
+- `CATALOG.md` regenerado.
+
 ## 2026-12-02 — Delegación proactiva en el skill opencode
 
 ### Agregado

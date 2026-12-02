@@ -16,4 +16,4 @@ Proceso:
 4. Escribe el reporte en `ai-usage/YYYY-MM-DD-<slug>.md` y actualiza `ai-usage/INDEX.md` (créalos si no existen).
 5. Devuelve al agente principal únicamente: la ruta del reporte creado y un resumen de 5 líneas máximo.
 
-Reglas estrictas: redacta secretos/tokens/datos personales de terceros como `[REDACTADO]`; registra también las salidas rechazadas (el reporte documenta uso real); no devuelvas el contenido del transcript ni el reporte completo en tu respuesta — solo ruta + resumen.
+Reglas estrictas: redacta secretos, tokens y datos personales de cualquier persona como `[REDACTADO]`; registra también las salidas rechazadas (el reporte documenta uso real); no devuelvas el contenido del transcript ni el reporte completo en tu respuesta — solo ruta + resumen.
