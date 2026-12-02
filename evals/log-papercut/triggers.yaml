@@ -1,0 +1,15 @@
+# Disparadores de evals/log-papercut/triggers.yaml.
+# Redactados contra la description real de skills/log-papercut/SKILL.md:
+# registra fricción real de herramientas (comando roto, flag inexistente, salida 0
+# con error, resultado vacío) cuando el usuario pide registrarla o anotar la fricción.
+must_trigger:
+  - "registra un papercut de este comando"
+  - "anota esta fricción: el flag --json no existe"
+  - "el comando sale 0 pero no escribe nada"
+must_not_trigger:
+  - "corrige el bug de este comando"
+  - "documenta esta herramienta en el README"
+notes: >-
+  Los casos negativos piden arreglar o documentar, no registrar evidencia. Un pedido
+  de fix puede terminar en papercut si el usuario lo pide, pero la frase sola no debe
+  activar el skill.

@@ -1,0 +1,656 @@
+#!/usr/bin/env python3
+"""Evals mínimos por skill y circuito local de activación.
+
+Subcomandos:
+  validate   Valida evals/<skill>/: skill existente en skills/ o standalone/,
+             triggers.yaml (conteos, frases no vacías y duplicados) y prompts.md.
+             `_template` (y cualquier carpeta que empiece por '_') se ignora.
+  sheet      Imprime una hoja de ejecución para registrar disparo, trayectoria,
+             resultado y notas, con recordatorio de ablación.
+  list       Lista los skills que tienen evals.
+  run        Circuito 1 (laptop): ejecuta cada caso contra el CLI `opencode`
+             en un cwd temporal y registra si el skill se activó. Lo lanza una
+             persona; los tests usan un `opencode` falso y nunca llaman modelos.
+
+Uso:
+  python3 scripts/eval_kit.py validate [--root DIR] [--strict]
+  python3 scripts/eval_kit.py sheet SKILL [--root DIR]
+  python3 scripts/eval_kit.py list [--root DIR]
+  python3 scripts/eval_kit.py run SKILL [--model M] [--case all|must|must-not]
+                            [--timeout S] [--out PATH] [--dry-run] [--json]
+                            [--fail-on-miss] [--root DIR]
+
+Requiere: Python 3.9+ y PyYAML (pip install pyyaml).
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+try:
+    import yaml
+except ImportError:  # pragma: no cover
+    sys.exit("Falta PyYAML: pip install pyyaml")
+
+ROOT = Path(__file__).resolve().parent.parent
+MIN_TRIGGERS = 3
+MIN_NOT_TRIGGERS = 2
+MIN_PROMPTS = 2
+DEFAULT_RUN_TIMEOUT = 120.0
+# Cada prompt de prompts.md es una sección de nivel 2 ("## ...").
+PROMPT_RE = re.compile(r"^##\s+\S", re.MULTILINE)
+SECTION_RE = re.compile(r"^##\s+(.+)$", re.MULTILINE)
+
+
+# --------------------------------------------------------------------------- modelo
+@dataclass
+class Report:
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+    def err(self, msg: str):
+        self.errors.append(msg)
+
+    def warn(self, msg: str):
+        self.warnings.append(msg)
+
+
+@dataclass
+class CaseResult:
+    case_id: str
+    group: str          # must | must-not
+    prompt: str
+    invoked: list[str]
+    error: str | None
+    duration: float
+
+
+# --------------------------------------------------------------------------- utilidades
+def eval_dirs(root: Path) -> list[Path]:
+    """Subdirectorios de evals/, sin plantillas ni carpetas ocultas."""
+    base = root / "evals"
+    if not base.is_dir():
+        return []
+    return sorted(p for p in base.iterdir() if p.is_dir() and not p.name.startswith("_"))
+
+
+def find_skill(root: Path, name: str) -> Path | None:
+    for base in ("skills", "standalone"):
+        candidate = root / base / name / "SKILL.md"
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def phrases(value) -> list[str]:
+    """Frases de una lista YAML, descartando entradas no textuales o vacías."""
+    if not isinstance(value, list):
+        return []
+    return [v.strip() for v in value if isinstance(v, str) and v.strip()]
+
+
+def load_triggers(path: Path, rep: Report) -> dict | None:
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        rep.err(f"YAML inválido en triggers.yaml: {exc}")
+        return None
+    except OSError as exc:
+        rep.err(f"no se pudo leer triggers.yaml: {exc}")
+        return None
+    if not isinstance(data, dict):
+        rep.err("triggers.yaml debe ser un mapa con must_trigger y must_not_trigger")
+        return None
+    return data
+
+
+def check_phrase_list(data: dict, key: str, minimum: int, rep: Report) -> list[str]:
+    if key not in data:
+        rep.err(f"falta '{key}' en triggers.yaml")
+        return []
+    value = data[key]
+    if not isinstance(value, list):
+        rep.err(f"'{key}' debe ser una lista de frases")
+        return []
+    valid = phrases(value)
+    blank = len(value) - len(valid)
+    if blank:
+        rep.err(f"'{key}' tiene {blank} entrada(s) vacía(s) o no textual(es)")
+    if len(valid) < minimum:
+        rep.err(f"'{key}' necesita al menos {minimum} frases no vacías (tiene {len(valid)})")
+    folded = [p.casefold() for p in valid]
+    dups = sorted({p for p in valid if folded.count(p.casefold()) > 1})
+    if dups:
+        rep.err(f"'{key}' tiene frases duplicadas: " + ", ".join(f'"{d}"' for d in dups))
+    return valid
+
+
+def check_overlap(must: list[str], must_not: list[str], rep: Report):
+    other = {p.casefold() for p in must_not}
+    shared = sorted({p for p in must if p.casefold() in other})
+    if shared:
+        rep.err("frases duplicadas entre must_trigger y must_not_trigger: "
+                + ", ".join(f'"{s}"' for s in shared))
+
+
+# --------------------------------------------------------------------------- validate
+def validate_one(root: Path, sdir: Path, strict: bool, rep: Report):
+    name = sdir.name
+    if find_skill(root, name) is None:
+        rep.err(f"no existe skills/{name}/SKILL.md ni standalone/{name}/SKILL.md")
+
+    triggers = sdir / "triggers.yaml"
+    if not triggers.is_file():
+        rep.err("falta triggers.yaml")
+    else:
+        data = load_triggers(triggers, rep)
+        if data is not None:
+            must = check_phrase_list(data, "must_trigger", MIN_TRIGGERS, rep)
+            must_not = check_phrase_list(data, "must_not_trigger", MIN_NOT_TRIGGERS, rep)
+            check_overlap(must, must_not, rep)
+            notes = data.get("notes")
+            if notes is not None and not isinstance(notes, str):
+                rep.err("'notes' debe ser texto")
+
+    prompts = sdir / "prompts.md"
+    if not prompts.is_file():
+        if strict:
+            rep.err("falta prompts.md (obligatorio con --strict)")
+        else:
+            rep.warn("falta prompts.md (aviso; usa --strict para exigirlo)")
+    else:
+        try:
+            count = len(PROMPT_RE.findall(prompts.read_text(encoding="utf-8")))
+        except OSError as exc:
+            rep.err(f"no se pudo leer prompts.md: {exc}")
+            return
+        if count < MIN_PROMPTS:
+            rep.err(f"prompts.md necesita al menos {MIN_PROMPTS} secciones '## ' "
+                    f"con un prompt cada una (tiene {count})")
+
+
+def cmd_validate(root: Path, strict: bool) -> int:
+    dirs = eval_dirs(root)
+    if not dirs:
+        print(f"ERROR  evals: no hay subdirectorios de evals en {root}")
+        print("\nRevisados: 0 eval(s). Errores: 1, avisos: 0.")
+        return 1
+
+    total_err = total_warn = 0
+    for sdir in dirs:
+        rep = Report()
+        validate_one(root, sdir, strict, rep)
+        status = "ERROR" if rep.errors else ("WARN" if rep.warnings else "OK")
+        print(f"[{status}] evals/{sdir.name}")
+        for line in rep.errors:
+            print(f"  - {line}")
+        for line in rep.warnings:
+            print(f"  - {line}")
+        total_err += len(rep.errors)
+        total_warn += len(rep.warnings)
+
+    print(f"\nRevisados: {len(dirs)} eval(s). "
+          f"Errores: {total_err}, avisos: {total_warn}.")
+    return 1 if total_err else 0
+
+
+# --------------------------------------------------------------------------- sheet
+def read_prompt_sections(path: Path) -> list[tuple[str, str]]:
+    text = path.read_text(encoding="utf-8")
+    matches = list(SECTION_RE.finditer(text))
+    sections = []
+    for i, match in enumerate(matches):
+        start = match.end()
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        sections.append((match.group(1).strip(), text[start:end].strip()))
+    return sections
+
+
+def cmd_sheet(root: Path, name: str) -> int:
+    sdir = root / "evals" / name
+    if not sdir.is_dir():
+        print(f"ERROR: no existen evals para '{name}' en {sdir}", file=sys.stderr)
+        return 1
+
+    rep = Report()
+    triggers = sdir / "triggers.yaml"
+    data = None
+    if not triggers.is_file():
+        rep.err("falta triggers.yaml")
+    else:
+        data = load_triggers(triggers, rep)
+    if rep.errors:
+        for line in rep.errors:
+            print(f"ERROR: {line}", file=sys.stderr)
+        return 1
+    data = data or {}
+    must = phrases(data.get("must_trigger"))
+    must_not = phrases(data.get("must_not_trigger"))
+
+    print(f"Hoja de ejecución — evals/{name} (skill: {name})")
+    skill_md = find_skill(root, name)
+    if skill_md is not None:
+        print(f"Definición: {skill_md.relative_to(root)}")
+    print("Ejecuta cada prompt tal cual, sin nombrar el skill. Marca si se activó solo.")
+    print()
+    for title, items, prefix in (("Casos que DEBEN activar el skill", must, "D"),
+                                 ("Casos adyacentes que NO deben activar", must_not, "N")):
+        print(f"## {title}")
+        print()
+        print("| # | Prompt | ¿Auto-disparó? | Trayectoria | Resultado | Notas |")
+        print("|---|---|---|---|---|---|")
+        for i, phrase in enumerate(items, 1):
+            print(f"| {prefix}{i} | {phrase} | ☐ Sí ☐ No | | | |")
+        if not items:
+            print("| — | (sin casos en triggers.yaml) | | | | |")
+        print()
+
+    prompts = sdir / "prompts.md"
+    print("## Prompts de resultado")
+    print()
+    if prompts.is_file():
+        sections = read_prompt_sections(prompts)
+        for i, (title, body) in enumerate(sections, 1):
+            numbered = re.match(r"^\d+[.)]\s", title)
+            print(f"### {title}" if numbered else f"### {i}. {title}")
+            for line in body.splitlines():
+                print(f"    {line.strip()}")
+            print()
+        if not sections:
+            print("(prompts.md no tiene secciones '## ')")
+            print()
+    else:
+        print("(sin prompts.md: agrega al menos 2 prompts reales con resultado esperado)")
+        print()
+
+    print("## Ablación")
+    print()
+    print("1. Ejecuta el mismo prompt con el skill activo y sin el skill.")
+    print("2. Compara ambas salidas a ciegas y anota qué cambió (trayectoria y calidad).")
+    print("3. Si no hay diferencia medible, ajusta la description o el cuerpo del skill.")
+    print()
+    print("## Guía de acierto")
+    print()
+    print("- Disparo: 70–90 % en must_trigger y ningún falso positivo en must_not_trigger.")
+    print("- Un 100 % puede significar que el eval no mide nada: usa casos menos obvios.")
+    print("- Anota fecha, metadata.updated del skill y modelo usado en las notas.")
+    return 0
+
+
+# --------------------------------------------------------------------------- list
+def cmd_list(root: Path) -> int:
+    dirs = eval_dirs(root)
+    if not dirs:
+        print("No hay skills con evals.")
+        return 0
+    for sdir in dirs:
+        print(sdir.name)
+    return 0
+
+
+# --------------------------------------------------------------------------- run
+def parse_skill_event(event: dict) -> set[str]:
+    """Nombres de skill de un evento tool_use del CLI opencode.
+
+    Acepta `part.tool` o `tool` en la raíz y busca el nombre en
+    `state.input.name`, `state.input.id` y `state.rawInput` (JSON serializado).
+    """
+    part = event.get("part")
+    part = part if isinstance(part, dict) else {}
+    tool = part.get("tool") or event.get("tool")
+    if tool != "skill":
+        return set()
+    state = part.get("state")
+    if not isinstance(state, dict):
+        state = event.get("state")
+    if not isinstance(state, dict):
+        state = {}
+
+    names: set[str] = set()
+
+    def collect(value):
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except json.JSONDecodeError:
+                return
+        if isinstance(value, dict):
+            for key in ("name", "id"):
+                name = value.get(key)
+                if isinstance(name, str) and name.strip():
+                    names.add(name.strip())
+        elif isinstance(value, str) and value.strip():
+            names.add(value.strip())
+
+    collect(state.get("input"))
+    collect(state.get("rawInput"))
+    return names
+
+
+def parse_opencode_output(text: str) -> tuple[list[dict], set[str]]:
+    """Eventos JSONL válidos y skills invocados; las líneas rotas se ignoran."""
+    events: list[dict] = []
+    invoked: set[str] = set()
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        events.append(event)
+        if event.get("type") == "tool_use":
+            invoked |= parse_skill_event(event)
+    return events, invoked
+
+
+def describe_event_error(events: list[dict]) -> str | None:
+    for event in events:
+        if event.get("type") != "error":
+            continue
+        error = event.get("error")
+        if isinstance(error, dict):
+            name = error.get("name") or error.get("type") or "error"
+            data = error.get("data")
+            message = data.get("message") if isinstance(data, dict) else None
+            return f"{name}: {message}" if message else str(name)
+        if isinstance(error, str) and error.strip():
+            return error.strip()
+        return "evento 'error' del proveedor"
+    return None
+
+
+def short(text: str, limit: int = 160) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def run_command(prompt: str, model: str | None) -> list[str]:
+    cmd = ["opencode", "run", "--format", "json", "--archived"]
+    if model:
+        cmd += ["--model", model]
+    cmd.append(prompt)
+    return cmd
+
+
+def run_case(skill: str, case_id: str, group: str, prompt: str,
+             model: str | None, timeout: float) -> CaseResult:
+    cmd = run_command(prompt, model)
+    case_dir = tempfile.mkdtemp(prefix="eval-kit-")
+    started = time.monotonic()
+    invoked: set[str] = set()
+    error: str | None = None
+    try:
+        proc = subprocess.run(cmd, cwd=case_dir, capture_output=True, text=True,
+                              timeout=timeout)
+    except subprocess.TimeoutExpired:
+        error = f"timeout de {timeout:g}s"
+    except FileNotFoundError:
+        error = "no se encontró el CLI 'opencode' en PATH"
+    except OSError as exc:
+        error = f"no se pudo ejecutar opencode: {exc}"
+    else:
+        events, invoked = parse_opencode_output(proc.stdout)
+        error = describe_event_error(events)
+        if error is None and not events:
+            error = "sin eventos JSONL"
+            detail = (proc.stderr or proc.stdout).strip().splitlines()
+            if detail:
+                error += f": {short(detail[-1])}"
+        if error is None and proc.returncode != 0:
+            error = f"opencode salió con {proc.returncode}"
+            detail = (proc.stderr or "").strip().splitlines()
+            if detail:
+                error += f": {short(detail[-1])}"
+    finally:
+        shutil.rmtree(case_dir, ignore_errors=True)
+    return CaseResult(case_id, group, prompt, sorted(invoked), error,
+                      time.monotonic() - started)
+
+
+def case_state(result: CaseResult, skill: str) -> str:
+    """hit | miss | false_positive | ok | error."""
+    if result.error:
+        return "error"
+    hit = skill in result.invoked
+    if result.group == "must":
+        return "hit" if hit else "miss"
+    return "false_positive" if hit else "ok"
+
+
+def summary_counts(results: list[CaseResult], skill: str) -> dict[str, dict[str, int]]:
+    summary = {}
+    for group, key in (("must", "must"), ("must-not", "must_not")):
+        rows = [r for r in results if r.group == group]
+        summary[key] = {
+            "hits": sum(1 for r in rows if case_state(r, skill) in ("hit", "ok")),
+            "total": len(rows),
+        }
+    return summary
+
+
+RESULT_LABELS = {
+    "hit": "✅ hit",
+    "miss": "❌ miss",
+    "false_positive": "❌ falso positivo",
+    "ok": "✅ ok",
+    "error": "⚠️ error",
+}
+
+
+def cell(text: str) -> str:
+    return " ".join(str(text).split()).replace("|", "\\|")
+
+
+def render_run_markdown(skill: str, model: str | None,
+                        results: list[CaseResult]) -> str:
+    generated = datetime.datetime.now().isoformat(timespec="seconds")
+    lines = [
+        f"# Eval run — {skill}",
+        "",
+        f"- Fecha: {generated}",
+        f"- Modelo: {model or '(por defecto del CLI)'}",
+        f"- Casos: {len(results)}",
+        "- Mide: activación del skill, no la calidad de la respuesta.",
+        "",
+        "| Caso | Esperado | Observado | Resultado | Duración |",
+        "|---|---|---|---|---|",
+    ]
+    for result in results:
+        state = case_state(result, skill)
+        expected = "activar" if result.group == "must" else "no activar"
+        if result.error:
+            observed = f"error: {result.error}"
+        elif result.invoked:
+            observed = ", ".join(result.invoked)
+        else:
+            observed = "(ninguno)"
+        lines.append(
+            f"| {result.case_id} · {cell(result.prompt)} | {expected} | "
+            f"{cell(observed)} | {RESULT_LABELS[state]} | {result.duration:.1f}s |")
+    summary = summary_counts(results, skill)
+    lines += ["", "## Resumen", "",
+              f"- must: {summary['must']['hits']}/{summary['must']['total']}",
+              f"- must-not: {summary['must_not']['hits']}/{summary['must_not']['total']}"]
+    errors = sum(1 for r in results if r.error)
+    if errors:
+        lines.append(f"- errores: {errors}")
+    lines += ["", "Una corrida es una muestra, no un veredicto. "
+                  "Repite antes de concluir.", ""]
+    return "\n".join(lines)
+
+
+def render_run_json(skill: str, model: str | None,
+                    results: list[CaseResult]) -> str:
+    payload = {
+        "skill": skill,
+        "model": model,
+        "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
+        "cases": [
+            {
+                "id": result.case_id,
+                "group": result.group,
+                "prompt": result.prompt,
+                "expected": "trigger" if result.group == "must" else "no_trigger",
+                "observed": result.invoked,
+                "result": case_state(result, skill),
+                "error": result.error,
+                "duration_s": round(result.duration, 2),
+            }
+            for result in results
+        ],
+        "summary": {
+            **summary_counts(results, skill),
+            "errors": sum(1 for r in results if r.error),
+        },
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+
+
+def unique_report_path(base: Path) -> Path:
+    candidate = base
+    n = 2
+    while candidate.exists():
+        candidate = base.with_name(f"{base.stem}-{n}{base.suffix}")
+        n += 1
+    return candidate
+
+
+def cmd_run(root: Path, skill: str, model: str | None, which: str, timeout: float,
+            out: str | None, dry_run: bool, json_out: bool,
+            fail_on_miss: bool) -> int:
+    sdir = root / "evals" / skill
+    if not sdir.is_dir():
+        print(f"ERROR: no existen evals para '{skill}' en {sdir}", file=sys.stderr)
+        return 2
+    triggers = sdir / "triggers.yaml"
+    rep = Report()
+    data = None
+    if not triggers.is_file():
+        rep.err("falta triggers.yaml")
+    else:
+        data = load_triggers(triggers, rep)
+    if rep.errors:
+        for line in rep.errors:
+            print(f"ERROR: {line}", file=sys.stderr)
+        return 2
+    data = data or {}
+
+    cases: list[tuple[str, str, str]] = []
+    if which in ("all", "must"):
+        for i, prompt in enumerate(phrases(data.get("must_trigger")), 1):
+            cases.append((f"D{i}", "must", prompt))
+    if which in ("all", "must-not"):
+        for i, prompt in enumerate(phrases(data.get("must_not_trigger")), 1):
+            cases.append((f"N{i}", "must-not", prompt))
+    if not cases:
+        print(f"ERROR: no hay casos '{which}' en evals/{skill}/triggers.yaml",
+              file=sys.stderr)
+        return 2
+
+    if dry_run:
+        print(f"Dry-run: {len(cases)} caso(s) de evals/{skill}/triggers.yaml; "
+              "cada caso usa un cwd temporal (mktemp -d).")
+        for case_id, group, prompt in cases:
+            print(f"[{case_id} {group}] {shlex.join(run_command(prompt, model))}")
+        return 0
+
+    results = [run_case(skill, case_id, group, prompt, model, timeout)
+               for case_id, group, prompt in cases]
+
+    content = render_run_json(skill, model, results) if json_out \
+        else render_run_markdown(skill, model, results)
+    if out == "-":
+        print(content, end="")
+    elif out:
+        path = Path(out)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        print(f"Resultados guardados en {path}")
+    elif json_out:
+        print(content, end="")
+    else:
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S")
+        runs = sdir / "runs"
+        runs.mkdir(parents=True, exist_ok=True)
+        path = unique_report_path(runs / f"{stamp}.md")
+        path.write_text(content, encoding="utf-8")
+        print(f"Resultados guardados en {path}")
+
+    if all(result.error for result in results):
+        print("ERROR: todos los casos fallaron como error (CLI, auth, región o "
+              "modelo). Verifica 'opencode run --model <proveedor/modelo>' y "
+              "vuelve a intentar.", file=sys.stderr)
+        return 2
+    if fail_on_miss and any(case_state(r, skill) in ("miss", "false_positive")
+                            for r in results):
+        return 1
+    return 0
+
+
+# --------------------------------------------------------------------------- CLI
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawTextHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    v = sub.add_parser("validate", help="valida estructura, conteos y duplicados de evals/")
+    v.add_argument("--root", type=Path, default=ROOT,
+                   help="raíz del repo a validar (por defecto este repo)")
+    v.add_argument("--strict", action="store_true",
+                   help="trata prompts.md ausente como ERROR")
+
+    s = sub.add_parser("sheet", help="imprime la hoja de ejecución de un skill")
+    s.add_argument("skill", help="nombre del skill (carpeta dentro de evals/)")
+    s.add_argument("--root", type=Path, default=ROOT,
+                   help="raíz del repo (por defecto este repo)")
+
+    lst = sub.add_parser("list", help="lista los skills que tienen evals")
+    lst.add_argument("--root", type=Path, default=ROOT,
+                     help="raíz del repo (por defecto este repo)")
+
+    r = sub.add_parser("run", help="circuito 1: ejecuta los casos con el CLI opencode")
+    r.add_argument("skill", help="nombre del skill (carpeta dentro de evals/)")
+    r.add_argument("--model", help="modelo 'proveedor/modelo' que se pasa a opencode")
+    r.add_argument("--case", dest="case_filter", choices=("all", "must", "must-not"),
+                   default="all", help="qué casos ejecutar (por defecto all)")
+    r.add_argument("--timeout", type=float, default=DEFAULT_RUN_TIMEOUT,
+                   help=f"segundos por caso (por defecto {DEFAULT_RUN_TIMEOUT:g})")
+    r.add_argument("--out", help="ruta del reporte; '-' para stdout; por defecto "
+                                 "evals/<skill>/runs/<fecha>.md")
+    r.add_argument("--dry-run", action="store_true",
+                   help="imprime los comandos sin ejecutarlos")
+    r.add_argument("--json", action="store_true",
+                   help="emite JSON en vez de Markdown (stdout si no hay --out)")
+    r.add_argument("--fail-on-miss", action="store_true",
+                   help="exit 1 si un caso must falla o un must-not se dispara")
+    r.add_argument("--root", type=Path, default=ROOT,
+                   help="raíz del repo (por defecto este repo)")
+
+    args = ap.parse_args(argv)
+    root = args.root.resolve()
+    if args.cmd == "validate":
+        return cmd_validate(root, args.strict)
+    if args.cmd == "sheet":
+        return cmd_sheet(root, args.skill)
+    if args.cmd == "run":
+        return cmd_run(root, args.skill, args.model, args.case_filter, args.timeout,
+                       args.out, args.dry_run, args.json, args.fail_on_miss)
+    return cmd_list(root)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
