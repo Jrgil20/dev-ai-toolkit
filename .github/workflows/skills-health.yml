@@ -32,6 +32,19 @@ jobs:
         run: bash -n install.sh
       - name: Probar recon_audit.sh
         run: bash tests/recon_audit_test.sh
+      - name: Probar scripts anti-slop
+        run: |
+          for t in \
+            tests/mutation_scope_test.sh \
+            tests/survivors_report_test.sh \
+            tests/fitness_rules_test.sh \
+            tests/oracle_lock_test.sh \
+            tests/mock_audit_test.sh \
+            tests/catch_rate_test.sh \
+            tests/rework_rate_test.sh \
+            tests/verify_pipeline_test.sh; do
+            bash "$t"
+          done
 
   stale-report:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
