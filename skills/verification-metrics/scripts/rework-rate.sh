@@ -19,7 +19,7 @@
 set -euo pipefail
 
 usage() {
-  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+  awk 'NR>1 { if ($0 ~ /^#/) { sub(/^# ?/, ""); print } else exit }' "$0"
 }
 
 SINCE=""
@@ -94,7 +94,7 @@ except re.error as exc:
     sys.exit(2)
 
 cmd = [
-    "git", "log", "--no-merges", "--reverse",
+    "git", "-c", "core.quotePath=false", "log", "--no-merges", "--reverse",
     "--format=__COMMIT__%x1f%H%x1f%ct%x1f%s%x1f%b__ENDMETA__",
     "--name-only",
 ]

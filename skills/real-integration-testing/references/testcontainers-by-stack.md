@@ -16,7 +16,6 @@ beforeAll(async () => {
     .withDatabase("test_db")
     .withUsername("test_user")
     .withPassword("test_password")
-    .withReuse()
     .start();
 
   client = new Client({ connectionString: container.getConnectionUri() });
@@ -30,7 +29,7 @@ afterAll(async () => {
 });
 ```
 
-Para activar `.withReuse()` en desarrollo local, crea `~/.testcontainers.properties` con:
+Para reutilizar el contenedor en desarrollo local, agrega `.withReuse()` en el builder, **omite** `container.stop()` en `afterAll` (detenerlo anula la reutilización) y crea `~/.testcontainers.properties` con:
 
 ```properties
 testcontainers.reuse.enable=true

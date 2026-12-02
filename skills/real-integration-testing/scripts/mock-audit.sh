@@ -18,7 +18,7 @@
 set -euo pipefail
 
 usage() {
-  sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+  awk 'NR>1 { if ($0 ~ /^#/) { sub(/^# ?/, ""); print } else exit }' "$0"
 }
 
 BASE=""
@@ -80,9 +80,10 @@ if (( ${#INPUTS[@]} > 0 )); then
     if [[ -f "$p" ]]; then
       FILES+=("$p")
     elif [[ -d "$p" ]]; then
-      while IFS= read -r -d '' f; do
-        FILES+=("$f")
-      done < <(find "$p" -type f -print0 | LC_ALL=C sort -z)
+      while IFS= read -r f; do
+        [[ -n "$f" && -f "$f" ]] || continue
+        is_test_file "$f" && FILES+=("$f")
+      done < <(find "$p" -type f | LC_ALL=C sort)
     else
       echo "Error: no existe la ruta '$p'." >&2
       exit 2
@@ -97,10 +98,11 @@ elif [[ -n "$BASE" ]]; then
     echo "Error: la referencia base '$BASE' no existe." >&2
     exit 2
   fi
+  MERGE_BASE="$(git merge-base "$BASE" HEAD 2>/dev/null || printf '%s' "$BASE")"
   while IFS= read -r f; do
     [[ -n "$f" && -f "$f" ]] || continue
     is_test_file "$f" && FILES+=("$f")
-  done < <(git diff --name-only --diff-filter=AMR "$BASE")
+  done < <(git -c core.quotePath=false diff --name-only --diff-filter=AMR "$MERGE_BASE")
 else
   if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     echo "Error: indica archivos como argumento o ejecuta dentro de un repositorio git." >&2
@@ -109,7 +111,7 @@ else
   while IFS= read -r f; do
     [[ -n "$f" && -f "$f" ]] || continue
     is_test_file "$f" && FILES+=("$f")
-  done < <(git ls-files)
+  done < <(git -c core.quotePath=false ls-files)
 fi
 
 if (( ${#FILES[@]} == 0 )); then

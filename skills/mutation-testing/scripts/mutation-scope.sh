@@ -20,7 +20,7 @@
 set -euo pipefail
 
 usage() {
-  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+  awk 'NR>1 { if ($0 ~ /^#/) { sub(/^# ?/, ""); print } else exit }' "$0"
 }
 
 BASE=""
@@ -89,10 +89,6 @@ else
 fi
 
 detect_tool() {
-  if [[ -f Cargo.toml ]]; then
-    echo "cargo-mutants"
-    return 0
-  fi
   if compgen -G "stryker.conf*" >/dev/null || compgen -G "stryker.config*" >/dev/null \
      || ( [[ -f package.json ]] && grep -q '"@stryker-mutator/core"' package.json 2>/dev/null ); then
     echo "stryker"
@@ -107,6 +103,10 @@ detect_tool() {
   if ( [[ -f pyproject.toml ]] && grep -q "mutmut" pyproject.toml 2>/dev/null ) \
      || ( [[ -f setup.cfg ]] && grep -q "mutmut" setup.cfg 2>/dev/null ); then
     echo "mutmut"
+    return 0
+  fi
+  if [[ -f .cargo/mutants.toml ]] || ( [[ -f Cargo.toml ]] && command -v cargo-mutants >/dev/null 2>&1 ); then
+    echo "cargo-mutants"
     return 0
   fi
   return 1
@@ -160,7 +160,8 @@ matches_ext() {
   esac
 }
 
-mapfile -t RAW_FILES < <(git diff --name-only --diff-filter=AMR "$BASE")
+MERGE_BASE="$(git merge-base "$BASE" HEAD 2>/dev/null || printf '%s' "$BASE")"
+mapfile -t RAW_FILES < <(git -c core.quotePath=false diff --name-only --diff-filter=AMR "$MERGE_BASE")
 
 FILES=()
 for f in "${RAW_FILES[@]}"; do
@@ -234,7 +235,7 @@ case "$TOOL" in
     echo "Reporte esperado: salida de 'mutmut results' y 'mutmut show <id>'"
     echo "Configuración sugerida en pyproject.toml (mutmut v3 acota desde configuración):"
     echo "  [tool.mutmut]"
-    echo "  paths_to_mutate = [$PY_PATHS]"
+    echo "  source_paths = [$PY_PATHS]"
     echo "Comando:"
     echo "  mutmut run"
     if (( DO_RUN )); then
@@ -273,11 +274,11 @@ case "$TOOL" in
   cargo-mutants)
     DIFF_FILE="$(mktemp "${TMPDIR:-/tmp}/cargo-mutants-diff.XXXXXX.patch")"
     trap 'rm -f "$DIFF_FILE"' EXIT
-    git diff "$BASE" -- "${FILES[@]}" > "$DIFF_FILE"
+    git -c core.quotePath=false diff "$MERGE_BASE" -- "${FILES[@]}" > "$DIFF_FILE"
     echo "Reporte esperado: mutants.out/"
     echo "Comando:"
     echo "  cargo mutants --in-diff <archivo-diff>"
-    echo "  (ejemplo: cargo mutants --in-diff <(git diff $BASE -- ${FILES[*]}))"
+    echo "  (ejemplo: cargo mutants --in-diff <(git diff $MERGE_BASE -- ${FILES[*]}))"
     if (( DO_RUN )); then
       cargo mutants --in-diff "$DIFF_FILE"
     fi

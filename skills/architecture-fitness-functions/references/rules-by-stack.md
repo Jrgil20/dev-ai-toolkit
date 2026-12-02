@@ -126,8 +126,8 @@ public class ArchitectureFitnessTests
     [Fact]
     public void Domain_Must_Not_Depend_On_Infrastructure()
     {
-        var domain = Types().That().ResideInNamespace("MyApp.Domain*").As("Domain");
-        var infra = Types().That().ResideInNamespace("MyApp.Infrastructure*").As("Infrastructure");
+        var domain = Types().That().ResideInNamespace(@"^MyApp\.Domain(\.|$)", useRegularExpression: true).As("Domain");
+        var infra = Types().That().ResideInNamespace(@"^MyApp\.Infrastructure(\.|$)", useRegularExpression: true).As("Infrastructure");
 
         IArchRule rule = domain.Should().NotHaveDependencyOnAny(infra);
         rule.Check(Arch);

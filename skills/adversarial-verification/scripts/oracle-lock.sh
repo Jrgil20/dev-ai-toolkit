@@ -18,7 +18,7 @@
 set -euo pipefail
 
 usage() {
-  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+  awk 'NR>1 { if ($0 ~ /^#/) { sub(/^# ?/, ""); print } else exit }' "$0"
 }
 
 sha256_file() {
@@ -136,18 +136,17 @@ case "$CMD" in
           [[ -n "$d" ]] && printf '# dir: %s\n' "$d"
         done < <(LC_ALL=C sort -u "$TMP_DIRS")
       fi
-      count=0
       if [[ -s "$TMP_FILES" ]]; then
         while IFS= read -r f; do
           [[ -n "$f" ]] || continue
           h="$(sha256_file "$f")"
           printf '%s  %s\n' "$h" "$f"
-          count=$((count + 1))
         done < <(LC_ALL=C sort -u "$TMP_FILES")
       fi
     } > "$TMP_OUT"
 
     mkdir -p "$(dirname "$LOCK_FILE")"
+    chmod 644 "$TMP_OUT"
     mv "$TMP_OUT" "$LOCK_FILE"
     locked_count="$(grep -cv '^#' "$LOCK_FILE" || true)"
     echo "Bloqueados $locked_count archivo(s) de oráculo en '$LOCK_FILE'."
@@ -207,9 +206,11 @@ case "$CMD" in
       fi
     done
 
+    TMP_FOUND="$(mktemp)"
+    trap 'rm -f "$TMP_FOUND"' EXIT
     for d in "${LOCKED_DIRS[@]}"; do
       [[ -d "$d" ]] || continue
-      TMP_FOUND="$(mktemp)"
+      : > "$TMP_FOUND"
       while IFS= read -r -d '' f; do
         fnorm="$(normalize_rel "$f")"
         [[ "$fnorm" == "$LOCK_FILE_NORM" ]] && continue
@@ -222,7 +223,6 @@ case "$CMD" in
           issues=$((issues + 1))
         fi
       done < <(LC_ALL=C sort -u "$TMP_FOUND")
-      rm -f "$TMP_FOUND"
     done
 
     if (( issues > 0 )); then

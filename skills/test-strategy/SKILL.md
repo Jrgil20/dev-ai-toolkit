@@ -22,7 +22,7 @@ Al decidir qué testear primero:
 1. **Lógica de dominio / reglas de negocio** — el código que decide, calcula o valida.
 2. **Casos borde conocidos** — nulos, vacíos, límites numéricos, colecciones de 0/1/N elementos.
 3. **Manejo de errores** — que los fallos esperados produzcan el error correcto, no otro.
-4. **Integraciones críticas** — persistencia y contratos con servicios externos (con dobles de test).
+4. **Integraciones críticas** — persistencia real en contenedores efímeros y contratos con servicios externos (fakes estrictos + contract tests; ver `real-integration-testing`).
 5. **Camino feliz de orquestación** — casos de uso end-to-end.
 
 NO priorices: getters/setters, código trivial de framework, UI puramente presentacional.

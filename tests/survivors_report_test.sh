@@ -106,5 +106,27 @@ echo '{"schemaVersion":"1"}' > "$WORK/nofiles.json"
 run_py "$WORK/nofiles.json"
 check "sin campo files: sale 2" test "$CODE" -eq 2
 
+# --- 9. 0 mutantes evaluables con --min-score -> N/A y sale 1 (sin falso verde)
+run_py "$WORK/report.json" --only 'no-coincide' --min-score 80
+check "0 evaluables + --min-score: sale 1" test "$CODE" -eq 1
+check "0 evaluables: reporta N/A" contains "$OUT" "N/A (0/0 detectados)"
+
+# --- 10. location.start.line=null no lanza TypeError
+cat > "$WORK/null_line.json" <<'EOF'
+{
+  "schemaVersion": "1",
+  "files": {
+    "src/a.ts": {
+      "mutants": [
+        {"id": "1", "mutatorName": "Test", "status": "Survived", "location": {"start": {"line": null}}}
+      ]
+    }
+  }
+}
+EOF
+run_py "$WORK/null_line.json"
+check "line=null: sale 0 sin excepción" test "$CODE" -eq 0
+check "line=null: muestra src/a.ts:0" contains "$OUT" 'src/a.ts:0'
+
 echo "survivors_report_test: $passed passed, $failed failed"
 (( failed == 0 ))

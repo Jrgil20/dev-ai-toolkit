@@ -112,9 +112,10 @@ def main(argv: list[str] | None = None) -> int:
             status = str(m["status"])
             counts[status] += 1
             if status in REPORTABLE_STATUSES:
-                loc = m.get("location") or {}
-                start = loc.get("start") or {}
-                line = int(start.get("line", 0))
+                loc = m.get("location")
+                start = loc.get("start") if isinstance(loc, dict) else {}
+                raw_line = start.get("line") if isinstance(start, dict) else None
+                line = raw_line if isinstance(raw_line, int) and not isinstance(raw_line, bool) else 0
                 mutator = str(m.get("mutatorName", "Desconocido"))
                 replacement = str(m.get("replacement", ""))
                 survivors.append((filepath, line, mutator, replacement, status))
@@ -122,11 +123,14 @@ def main(argv: list[str] | None = None) -> int:
     detected = sum(counts[s] for s in DETECTED_STATUSES)
     undetected = sum(counts[s] for s in REPORTABLE_STATUSES)
     evaluable = detected + undetected
-    score = (detected / evaluable * 100.0) if evaluable > 0 else 100.0
+    score = (detected / evaluable * 100.0) if evaluable > 0 else None
 
     print("# Reporte de mutantes sobrevivientes")
     print()
-    print(f"- **Mutation Score**: {score:.1f}% ({detected}/{evaluable} detectados)")
+    if score is not None:
+        print(f"- **Mutation Score**: {score:.1f}% ({detected}/{evaluable} detectados)")
+    else:
+        print("- **Mutation Score**: N/A (0/0 detectados)")
     status_parts = [f"{k}: {counts[k]}" for k in sorted(counts.keys())]
     print(f"- **Conteo por estado**: {', '.join(status_parts) if status_parts else 'sin mutantes'}")
     if args.only:
@@ -157,12 +161,19 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("No hay mutantes `Survived` ni `NoCoverage` en el alcance evaluado.")
 
-    if args.min_score is not None and score < args.min_score:
-        print(
-            f"\nUMBRAL NO CUMPLIDO: score {score:.1f}% < mínimo {args.min_score:.1f}%.",
-            file=sys.stderr,
-        )
-        return 1
+    if args.min_score is not None:
+        if score is None:
+            print(
+                f"\nUMBRAL NO CUMPLIDO: 0 mutantes evaluables (mínimo requerido {args.min_score:.1f}%).",
+                file=sys.stderr,
+            )
+            return 1
+        if score < args.min_score:
+            print(
+                f"\nUMBRAL NO CUMPLIDO: score {score:.1f}% < mínimo {args.min_score:.1f}%.",
+                file=sys.stderr,
+            )
+            return 1
     return 0
 
 

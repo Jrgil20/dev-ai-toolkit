@@ -80,7 +80,7 @@ echo "def test_calc(): pass" > "$REPO_PY/tests/test_billing.py"
 (cd "$REPO_PY" && git add . && git -c user.name=t -c user.email=t@t commit -q -m "py")
 run_in "$REPO_PY" --base HEAD~1
 check "mutmut: detecta mutmut" contains "$OUT" "Herramienta: mutmut"
-check "mutmut: sugiere snippet paths_to_mutate" contains "$OUT" 'paths_to_mutate = ["app/billing.py", "app/latest_invoice.py"]'
+check "mutmut: sugiere snippet source_paths" contains "$OUT" 'source_paths = ["app/billing.py", "app/latest_invoice.py"]'
 check "mutmut: no excluye latest_invoice.py" contains "$OUT" "app/latest_invoice.py"
 check "mutmut: excluye tests/" lacks "$OUT" "test_billing.py"
 check "mutmut: sale con 0" test "$CODE" -eq 0
@@ -99,11 +99,12 @@ check "pitest: convierte ruta a FQCN" contains "$OUT" "-DtargetClasses=\"com.acm
 check "pitest: excluye src/test" lacks "$OUT" "InvoiceTest"
 check "pitest: sale con 0" test "$CODE" -eq 0
 
-# --- 4. cargo-mutants (Rust)
+# --- 4. cargo-mutants (Rust con .cargo/mutants.toml)
 REPO_RS="$WORK/rs-repo"
 init_repo "$REPO_RS"
-mkdir -p "$REPO_RS/src" "$REPO_RS/tests"
+mkdir -p "$REPO_RS/src" "$REPO_RS/tests" "$REPO_RS/.cargo"
 echo '[package]' > "$REPO_RS/Cargo.toml"
+echo 'timeout = 60' > "$REPO_RS/.cargo/mutants.toml"
 echo "pub fn add(a: i32, b: i32) -> i32 { a + b }" > "$REPO_RS/src/lib.rs"
 echo "fn test_it() {}" > "$REPO_RS/tests/integration_test.rs"
 (cd "$REPO_RS" && git add . && git -c user.name=t -c user.email=t@t commit -q -m "rs")
@@ -112,6 +113,21 @@ check "cargo-mutants: detecta cargo-mutants" contains "$OUT" "Herramienta: cargo
 check "cargo-mutants: usa --in-diff" contains "$OUT" "cargo mutants --in-diff"
 check "cargo-mutants: excluye tests/" lacks "$OUT" "integration_test.rs"
 check "cargo-mutants: sale con 0" test "$CODE" -eq 0
+
+# --- 4b. Diverged branch: commits solo en main no contaminan el alcance
+(
+  cd "$REPO_TS"
+  git checkout -q -b feat-x
+  echo "export const feat = 1;" > src/payments/feat.ts
+  git add . && git -c user.name=t -c user.email=t@t commit -q -m "feat-x"
+  git checkout -q main
+  echo "export const upstream = 1;" > src/payments/upstream_only.ts
+  git add . && git -c user.name=t -c user.email=t@t commit -q -m "main advance"
+  git checkout -q feat-x
+)
+run_in "$REPO_TS" --base main
+check "merge-base: incluye archivo de feat-x" contains "$OUT" "src/payments/feat.ts"
+check "merge-base: excluye cambio solo en main" lacks "$OUT" "src/payments/upstream_only.ts"
 
 # --- 5. Sin archivos de producción cambiados -> sale 0 con mensaje
 run_in "$REPO_RS" --base HEAD
