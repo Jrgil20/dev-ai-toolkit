@@ -60,12 +60,12 @@ Siguen la rama upstream: `git submodule update --remote` (o el PR mensual de Dep
 
 | Skill | Stack | Upstream | Rama | Commit fijado | Fecha del commit | Licencia | Revisar antes de | Estado |
 |---|---|---|---|---|---|---|---|---|
-| [`netlify-config`](external/netlify-context-and-tools/skills/netlify-config/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `c7ef213` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
-| [`netlify-deploy`](external/netlify-context-and-tools/skills/netlify-deploy/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `c7ef213` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
-| [`netlify-functions`](external/netlify-context-and-tools/skills/netlify-functions/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `c7ef213` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
-| [`vercel-react-best-practices`](external/vercel-agent-skills/skills/react-best-practices/SKILL.md) | react | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `1a2c79d` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
-| [`web-design-guidelines`](external/vercel-agent-skills/skills/web-design-guidelines/SKILL.md) | react | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `1a2c79d` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
-| [`deploy-to-vercel`](external/vercel-agent-skills/skills/deploy-to-vercel/SKILL.md) | vercel | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `1a2c79d` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
+| [`netlify-config`](external/netlify-context-and-tools/skills/netlify-config/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
+| [`netlify-deploy`](external/netlify-context-and-tools/skills/netlify-deploy/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
+| [`netlify-functions`](external/netlify-context-and-tools/skills/netlify-functions/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
+| [`vercel-react-best-practices`](external/vercel-agent-skills/skills/react-best-practices/SKILL.md) | react | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `5a37a63` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
+| [`web-design-guidelines`](external/vercel-agent-skills/skills/web-design-guidelines/SKILL.md) | react | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `5a37a63` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
+| [`deploy-to-vercel`](external/vercel-agent-skills/skills/deploy-to-vercel/SKILL.md) | vercel | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `5a37a63` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
 
 ## Paquetes de la comunidad (`catalog/community.yaml`)
 
