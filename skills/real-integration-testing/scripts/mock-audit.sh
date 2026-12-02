@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# Audita archivos de test para detectar sobre-mockeo (MOCK-HEAVY) comparando el número
+# de construcciones de mock contra el umbral --max-mocks y el número de aserciones.
+#
+# Uso:
+#   mock-audit.sh [--base REF] [--max-mocks N] [--strict] [-h] [archivos...]
+#
+# Opciones:
+#   --base REF       Analiza solo archivos de test cambiados respecto a REF en git.
+#   --max-mocks N    Umbral máximo de mocks por archivo antes de marcar MOCK-HEAVY (defecto: 5).
+#   --strict         Sale con código 1 si al menos un archivo queda marcado MOCK-HEAVY.
+#   -h, --help       Muestra esta ayuda.
+#
+# Códigos de salida:
+#   0  Auditoría completada (en modo reporte, o en --strict sin archivos marcados).
+#   1  En modo --strict, se detectaron archivos MOCK-HEAVY.
+#   2  Error de uso, ruta inexistente o referencia git inválida.
+set -euo pipefail
+
+usage() {
+  sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+BASE=""
+MAX_MOCKS=5
+STRICT=0
+INPUTS=()
+
+while (( $# )); do
+  case "$1" in
+    --base)
+      shift
+      [[ $# -gt 0 ]] || { echo "Error: --base requiere una referencia git." >&2; exit 2; }
+      BASE="$1"
+      ;;
+    --base=*) BASE="${1#--base=}" ;;
+    --max-mocks)
+      shift
+      [[ $# -gt 0 ]] || { echo "Error: --max-mocks requiere un entero >= 0." >&2; exit 2; }
+      MAX_MOCKS="$1"
+      ;;
+    --max-mocks=*) MAX_MOCKS="${1#--max-mocks=}" ;;
+    --strict) STRICT=1 ;;
+    -h|--help) usage; exit 0 ;;
+    --) shift; while (( $# )); do INPUTS+=("$1"); shift; done; break ;;
+    -*)
+      echo "Error: opción desconocida: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+    *) INPUTS+=("$1") ;;
+  esac
+  shift
+done
+
+if [[ ! "$MAX_MOCKS" =~ ^[0-9]+$ ]]; then
+  echo "Error: --max-mocks debe ser un entero no negativo (recibido: '$MAX_MOCKS')." >&2
+  exit 2
+fi
+
+is_test_file() {
+  local f="$1"
+  local base="${f##*/}"
+  local lower="${f,,}"
+  local lower_base="${base,,}"
+  [[ "$lower" == *"/__tests__/"* || "$lower" == "__tests__/"* ]] && return 0
+  [[ "$lower" == *"/tests/"* || "$lower" == "tests/"* ]] && return 0
+  [[ "$lower" == *"/test/"* || "$lower" == "test/"* ]] && return 0
+  [[ "$lower" == *"src/test/"* ]] && return 0
+  [[ "$lower_base" == *".test."* || "$lower_base" == *".spec."* ]] && return 0
+  [[ "$lower_base" == *"_test."* || "$lower_base" == "test_"* ]] && return 0
+  [[ "$base" == *Test.java || "$base" == *Tests.java || "$base" == *IT.java ]] && return 0
+  [[ "$base" == *Test.kt || "$base" == *Spec.kt || "$base" == *Tests.cs || "$base" == *Test.cs ]] && return 0
+  return 1
+}
+
+FILES=()
+if (( ${#INPUTS[@]} > 0 )); then
+  for p in "${INPUTS[@]}"; do
+    if [[ -f "$p" ]]; then
+      FILES+=("$p")
+    elif [[ -d "$p" ]]; then
+      while IFS= read -r -d '' f; do
+        FILES+=("$f")
+      done < <(find "$p" -type f -print0 | LC_ALL=C sort -z)
+    else
+      echo "Error: no existe la ruta '$p'." >&2
+      exit 2
+    fi
+  done
+elif [[ -n "$BASE" ]]; then
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "Error: --base requiere ejecutarse dentro de un repositorio git." >&2
+    exit 2
+  fi
+  if ! git rev-parse --verify --quiet "${BASE}^{commit}" >/dev/null; then
+    echo "Error: la referencia base '$BASE' no existe." >&2
+    exit 2
+  fi
+  while IFS= read -r f; do
+    [[ -n "$f" && -f "$f" ]] || continue
+    is_test_file "$f" && FILES+=("$f")
+  done < <(git diff --name-only --diff-filter=AMR "$BASE")
+else
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "Error: indica archivos como argumento o ejecuta dentro de un repositorio git." >&2
+    exit 2
+  fi
+  while IFS= read -r f; do
+    [[ -n "$f" && -f "$f" ]] || continue
+    is_test_file "$f" && FILES+=("$f")
+  done < <(git ls-files)
+fi
+
+if (( ${#FILES[@]} == 0 )); then
+  echo "No se encontraron archivos de test para auditar."
+  exit 0
+fi
+
+MOCK_RE='jest\.mock\(|vi\.mock\(|jest\.fn\(|vi\.fn\(|jest\.spyOn\(|vi\.spyOn\(|sinon\.stub\(|sinon\.mock\(|mockResolvedValue|mockReturnValue|mock\.patch|@patch\(|MagicMock\(|AsyncMock\(|\bMock\(|mocker\.patch|Mockito\.mock\(|@Mock\b|@MockBean\b|@MockitoBean\b|mockk\(|new Mock<|Substitute\.For<|gomock\.NewController'
+ASSERT_RE='\bexpect\(|\bassertThat\(|\bassert_eq!|\bassert_ne!|\bprop_assert|\bAssert\.|\brequire\.[A-Z]|\bassert\.[A-Z]|\bassert[A-Z][A-Za-z0-9_]*\(|\bassert[[:space:]]'
+
+printf '| Archivo | Mocks | Aserciones | Testcontainers | Estado |\n'
+printf '|---|---:|---:|---|---|\n'
+
+flagged=0
+tc_count=0
+
+for f in "${FILES[@]}"; do
+  cleaned="$(grep -Ev '^[[:space:]]*(//|#|/\*|\*|import[[:space:]]|from[[:space:]])' "$f" || true)"
+  mocks="$({ printf '%s\n' "$cleaned" | grep -Eo "$MOCK_RE" || true; } | wc -l | tr -d ' ')"
+  asserts="$({ printf '%s\n' "$cleaned" | grep -Eo "$ASSERT_RE" || true; } | wc -l | tr -d ' ')"
+  if grep -iEq 'testcontainers' "$f"; then
+    tc="si"
+    tc_count=$((tc_count + 1))
+  else
+    tc="no"
+  fi
+  if (( mocks > MAX_MOCKS || mocks > asserts )); then
+    flag="MOCK-HEAVY"
+    flagged=$((flagged + 1))
+  else
+    flag="OK"
+  fi
+  printf '| `%s` | %d | %d | %s | %s |\n' "$f" "$mocks" "$asserts" "$tc" "$flag"
+done
+
+echo ""
+echo "Resumen: ${#FILES[@]} archivo(s) auditados | MOCK-HEAVY: $flagged | con Testcontainers: $tc_count (umbral --max-mocks=$MAX_MOCKS)"
+
+if (( STRICT && flagged > 0 )); then
+  exit 1
+fi
+exit 0

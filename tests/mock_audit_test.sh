@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Tests para skills/real-integration-testing/scripts/mock-audit.sh.
+# Ejecución: bash tests/mock_audit_test.sh (sin red ni dependencias externas).
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT="$ROOT/skills/real-integration-testing/scripts/mock-audit.sh"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+passed=0
+failed=0
+OUT=""
+ERR=""
+CODE=0
+
+run_audit() {
+  local dir="$1"; shift
+  OUT="$(cd "$dir" && bash "$SCRIPT" "$@" 2>"$WORK/stderr")"
+  CODE=$?
+  ERR="$(cat "$WORK/stderr")"
+}
+
+check() {
+  local desc="$1"; shift
+  if "$@"; then
+    passed=$((passed + 1))
+  else
+    failed=$((failed + 1))
+    echo "FAIL: $desc"
+  fi
+}
+contains() { [[ "$1" == *"$2"* ]]; }
+lacks() { [[ "$1" != *"$2"* ]]; }
+
+FIX="$WORK/fixtures"
+mkdir -p "$FIX/tests"
+
+# TS mock-heavy (7 mocks, 2 asserts)
+cat > "$FIX/tests/heavy.test.ts" <<'EOF'
+jest.mock("./db");
+const a = jest.fn().mockReturnValue(1);
+const b = jest.fn().mockResolvedValue(2);
+const c = vi.spyOn(obj, "run");
+const d = sinon.stub();
+expect(a()).toBe(1);
+expect(b).toBeDefined();
+EOF
+
+# Python mock-heavy (mocks > asserts: 3 mocks, 1 assert)
+cat > "$FIX/tests/test_py_heavy.py" <<'EOF'
+from unittest import mock
+
+@patch("app.repo.save")
+def test_save(m):
+    x = MagicMock()
+    y = AsyncMock()
+    assert m is not None
+EOF
+
+# Java con Testcontainers limpio (0 mocks, 2 asserts)
+cat > "$FIX/tests/OrderIT.java" <<'EOF'
+import org.testcontainers.containers.PostgreSQLContainer;
+class OrderIT {
+    void saves() {
+        assertEquals(1, 1);
+        assertThat(true);
+    }
+}
+EOF
+
+# Go limpio con gomock bajo umbral (1 mock, 2 asserts)
+cat > "$FIX/tests/service_test.go" <<'EOF'
+func TestSvc(t *testing.T) {
+    ctrl := gomock.NewController(t)
+    assert.Equal(t, 1, 1)
+    require.NoError(t, nil)
+}
+EOF
+
+# --- 1. Modo reporte por defecto sale 0 aunque haya MOCK-HEAVY
+run_audit "$FIX" tests/heavy.test.ts tests/test_py_heavy.py tests/OrderIT.java tests/service_test.go
+check "reporte: sale 0" test "$CODE" -eq 0
+check "reporte: marca heavy.test.ts como MOCK-HEAVY" contains "$OUT" '| `tests/heavy.test.ts` | 7 | 2 | no | MOCK-HEAVY |'
+check "reporte: marca test_py_heavy.py por mocks > asserts" contains "$OUT" '| `tests/test_py_heavy.py` | 3 | 1 | no | MOCK-HEAVY |'
+check "reporte: detecta Testcontainers en OrderIT.java" contains "$OUT" '| `tests/OrderIT.java` | 0 | 2 | si | OK |'
+check "reporte: service_test.go queda OK" contains "$OUT" '| `tests/service_test.go` | 1 | 2 | no | OK |'
+
+# --- 2. --strict falla con 1 cuando hay MOCK-HEAVY
+run_audit "$FIX" --strict tests/heavy.test.ts
+check "--strict con MOCK-HEAVY: sale 1" test "$CODE" -eq 1
+
+# --- 3. --strict pasa con 0 cuando todos están OK
+run_audit "$FIX" --strict tests/OrderIT.java tests/service_test.go
+check "--strict sin MOCK-HEAVY: sale 0" test "$CODE" -eq 0
+
+# --- 4. --max-mocks personalizado (0 marca service_test.go)
+run_audit "$FIX" --strict --max-mocks 0 tests/service_test.go
+check "--max-mocks 0: marca y sale 1" test "$CODE" -eq 1
+check "--max-mocks 0: muestra MOCK-HEAVY" contains "$OUT" "MOCK-HEAVY"
+
+# --- 5. Modo --base en repo temporal (solo archivos de test cambiados)
+REPO="$WORK/repo"
+mkdir -p "$REPO/src" "$REPO/tests"
+(
+  cd "$REPO"
+  git init -q -b main
+  echo "expect(1).toBe(1);" > tests/old.test.ts
+  git add .
+  git -c user.name=t -c user.email=t@t commit -q -m "base"
+  echo "export const x = 1;" > src/app.ts
+  cp "$FIX/tests/heavy.test.ts" tests/new.test.ts
+  git add .
+  git -c user.name=t -c user.email=t@t commit -q -m "feat"
+)
+run_audit "$REPO" --base HEAD~1 --strict
+check "--base: sale 1 por new.test.ts" test "$CODE" -eq 1
+check "--base: incluye new.test.ts" contains "$OUT" "tests/new.test.ts"
+check "--base: excluye old.test.ts no cambiado" lacks "$OUT" "tests/old.test.ts"
+check "--base: excluye src/app.ts (no es test)" lacks "$OUT" "src/app.ts"
+
+# --- 6. Error de uso: archivo inexistente o --max-mocks inválido -> sale 2
+run_audit "$FIX" tests/no-existe.ts
+check "archivo inexistente: sale 2" test "$CODE" -eq 2
+run_audit "$FIX" --max-mocks abc tests/OrderIT.java
+check "--max-mocks inválido: sale 2" test "$CODE" -eq 2
+
+echo "mock_audit_test: $passed passed, $failed failed"
+(( failed == 0 ))
