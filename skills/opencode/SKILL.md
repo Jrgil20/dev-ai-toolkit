@@ -1,10 +1,10 @@
 ---
 name: opencode
-description: "Trigger: delegate to OpenCode, opencode, save quota, offload task, use deepseek/kimi/gpt-6-luna/free model. Delegates scoped coding, exploration, architecture, and mechanical tasks to the OpenCode CLI using a 4-tier model ladder and verifies results."
+description: "Trigger: delegate to OpenCode, opencode, save quota, offload task, use deepseek/kimi/gpt-6-luna/free model, or when planning well-scoped coding, testing, or mechanical steps (unit/mutation tests, adapters following an existing pattern, mocks, boilerplate, refactors). Delegates scoped tasks to the OpenCode CLI using a 4-tier model ladder and verifies results."
 metadata:
   added: "2026-12-01"
-  updated: "2026-12-01"
-  review-by: "2027-06-01"
+  updated: "2026-12-02"
+  review-by: "2027-06-02"
   volatility: "tooling"
   status: "active"
   lang: "en"
@@ -14,6 +14,13 @@ metadata:
 # OpenCode via `opencode`
 
 Delegate bounded work to the OpenCode CLI (`opencode`, on `PATH`) to preserve primary-agent quota while keeping quality proportional to task difficulty. OpenCode is a draft/execution worker: the orchestrating agent stays responsible for reviewing output and verifying tests.
+
+## Proactive delegation during planning
+
+`opencode-go/deepseek-v4.1-flash` (`--tier fast`) is strong at day-to-day implementation and has a generous quota. When creating a plan, delegate any clearly bounded, verifiable step to it (or `--tier free` for drafts):
+
+- **Good candidates to delegate:** feature endpoints, UI components, adapters/modules following an existing pattern, unit/mutation tests, refactors, and PR/commit drafts (`--tier free`). Always pair coding steps with `--gate "<test/lint cmd>"` when a fast check exists.
+- **Keep inline:** interactive debugging, SSH/remote operations, secrets or auth-critical edits, and trivial 1–2 line fixes where spawning OpenCode costs more than doing it directly.
 
 ## Tiered model ladder
 
