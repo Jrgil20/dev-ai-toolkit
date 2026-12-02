@@ -113,5 +113,50 @@ check "capa 9 inválida: sale 2" test "$CODE" -eq 2
 run_pipe --config "$WORK/no-existe.conf"
 check "config inexistente: sale 2" test "$CODE" -eq 2
 
+# --- 9. Muestreo estocástico auditable (--sample + --seed):
+# Capa 1 corre 100% (2/2), Capa 3 muestrea 50% (2 de 4 PASS + 2 OMIT-SAMPLE)
+cat > "$WORK/sample.conf" <<'EOF'
+1 | l1-a | echo ok
+1 | l1-b | echo ok
+3 | l3-a | echo ok
+3 | l3-b | echo ok
+3 | l3-c | echo ok
+3 | l3-d | echo ok
+EOF
+
+run_pipe --config "$WORK/sample.conf" --sample 50 --seed s1 --log "$WORK/sample.tsv"
+OUT_S1="$OUT"
+check "sample 50%: sale 0" test "$CODE" -eq 0
+check "sample 50%: imprime SEED: s1" contains "$OUT_S1" "SEED: s1"
+check "sample 50%: L1 corre l1-a (nunca se muestrea)" contains "$OUT_S1" "[PASS] L1 l1-a"
+check "sample 50%: L1 corre l1-b (nunca se muestrea)" contains "$OUT_S1" "[PASS] L1 l1-b"
+l3_pass_count="$(printf '%s\n' "$OUT_S1" | grep -c '^\[PASS\] L3 ' || true)"
+l3_omit_count="$(printf '%s\n' "$OUT_S1" | grep -c '^\[OMIT-SAMPLE\] L3 ' || true)"
+check "sample 50%: L3 ejecuta exactamente 2 de 4 checks" test "$l3_pass_count" -eq 2
+check "sample 50%: L3 omite exactamente 2 de 4 checks" test "$l3_omit_count" -eq 2
+check "sample --log: registra SAMPLE_SKIP en TSV" contains "$(cat "$WORK/sample.tsv")" $'\tSAMPLE_SKIP\t'
+
+# Reproducibilidad exacta con misma semilla
+run_pipe --config "$WORK/sample.conf" --sample 50 --seed s1
+OUT_S1_REPLAY="$OUT"
+check "sample replay: misma semilla selecciona exactamente los mismos checks" test "$(printf '%s\n' "$OUT_S1" | grep -E '^\[(PASS|OMIT-SAMPLE)\] L3 ' | sed 's/ ([0-9]*s)//')" = "$(printf '%s\n' "$OUT_S1_REPLAY" | grep -E '^\[(PASS|OMIT-SAMPLE)\] L3 ' | sed 's/ ([0-9]*s)//')"
+
+# Auto-seed cuando se omite --seed
+run_pipe --config "$WORK/sample.conf" --sample 50
+check "sample auto-seed: sale 0" test "$CODE" -eq 0
+check "sample auto-seed: genera e imprime SEED" contains "$OUT" "SEED: "
+
+# --sample fuera de rango -> sale 2
+run_pipe --config "$WORK/sample.conf" --sample 0
+check "--sample 0: sale 2" test "$CODE" -eq 2
+run_pipe --config "$WORK/sample.conf" --sample 101
+check "--sample 101: sale 2" test "$CODE" -eq 2
+
+# -h no filtra set -euo pipefail
+run_pipe -h
+check "-h: sale 0" test "$CODE" -eq 0
+check "-h: documenta --sample" contains "$OUT" "--sample"
+check "-h: no imprime set -euo pipefail" lacks "$OUT" "set -euo pipefail"
+
 echo "verify_pipeline_test: $passed passed, $failed failed"
 (( failed == 0 ))

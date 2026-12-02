@@ -26,6 +26,9 @@ Si el mismo agente, en la misma sesión y con el mismo prompt, escribe la implem
 4. **Agente B (Falsificador) ataca en contexto limpio.** Inicia una sesión nueva sin acceso al razonamiento, transcript ni tests unitarios escritos por A:
    - Entrégale **únicamente** el contrato, la firma pública (y opcionalmente el diff aislado).
    - Usa el prompt de `references/falsifier-prompt.md` o el subagente `falsifier` (`adapters/claude-code/agents/falsifier.md`).
+   - Elige el modo según riesgo para evitar complacencia sin frenar cambios rutinarios:
+     - **`exhaustivo`** (dominio crítico: `auth`, `pagos`, permisos, contratos públicos): ataca todos los vectores aplicables del catálogo.
+     - **`muestreo`** (cambios rutinarios): selecciona al azar `K` vectores aplicables (por defecto `3`) registrando la semilla y los vectores elegidos en el reporte, y usa semillas aleatorias nuevas en PBT para que A no pueda anticipar qué ángulo se auditará.
    - Cuando sea posible, ejecuta a B con un **modelo distinto** al que usó A para evitar puntos ciegos compartidos (ver skills `agy` y `opencode`).
 5. **Entrega del falsificador.** B devuelve uno de dos resultados verificables:
    - Tests nuevos que **fallan** demostrando violación del contrato (sin editar código de producción ni archivos bloqueados).
