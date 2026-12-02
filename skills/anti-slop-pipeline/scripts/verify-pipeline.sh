@@ -8,15 +8,20 @@
 #
 # Uso:
 #   verify-pipeline.sh [--config ARCHIVO] [--max-layer N] [--only-layer N]
+#                      [--sample PCT] [--seed VALOR]
 #                      [--timeout SEG] [--tail N] [--log ARCHIVO.tsv] [-h]
 #
 # Opciones:
 #   --config ARCHIVO   Ruta al archivo de configuración (defecto: ./verify-pipeline.conf).
 #   --max-layer N      Ejecuta desde capa 1 hasta capa N (1-4).
 #   --only-layer N     Ejecuta únicamente la capa N (1-4).
+#   --sample PCT       Muestreo aleatorio auditable (1-100%) SOLO en capas >= 2.
+#                      La capa 1 siempre ejecuta el 100% de sus checks.
+#   --seed VALOR       Semilla para reproducir exactamente una corrida con --sample.
+#                      Si se omite con --sample < 100, se genera automáticamente y se imprime.
 #   --timeout SEG      Tiempo máximo en segundos por check (usa `timeout` si está disponible).
 #   --tail N           Líneas finales a mostrar por cada check fallido (defecto: 20).
-#   --log ARCHIVO      Agrega filas TSV: timestamp\tcapa\tcheck\tPASS|FAIL|SKIP\tsegundos\tgit_sha.
+#   --log ARCHIVO      Agrega filas TSV: timestamp\tcapa\tcheck\tPASS|FAIL|SKIP|SAMPLE_SKIP\tsegundos\tgit_sha.
 #   -h, --help         Muestra esta ayuda.
 #
 # Códigos de salida:
@@ -26,12 +31,14 @@
 set -euo pipefail
 
 usage() {
-  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+  awk 'NR>1 { if ($0 ~ /^#/) { sub(/^# ?/, ""); print } else exit }' "$0"
 }
 
 CONFIG="./verify-pipeline.conf"
 MAX_LAYER=""
 ONLY_LAYER=""
+SAMPLE_PCT=""
+SEED=""
 TIMEOUT_SEC=""
 TAIL_LINES=20
 LOG_FILE=""
@@ -56,6 +63,18 @@ while (( $# )); do
       ONLY_LAYER="$1"
       ;;
     --only-layer=*) ONLY_LAYER="${1#--only-layer=}" ;;
+    --sample)
+      shift
+      [[ $# -gt 0 ]] || { echo "Error: --sample requiere un entero 1..100." >&2; exit 2; }
+      SAMPLE_PCT="$1"
+      ;;
+    --sample=*) SAMPLE_PCT="${1#--sample=}" ;;
+    --seed)
+      shift
+      [[ $# -gt 0 ]] || { echo "Error: --seed requiere un valor." >&2; exit 2; }
+      SEED="$1"
+      ;;
+    --seed=*) SEED="${1#--seed=}" ;;
     --timeout)
       shift
       [[ $# -gt 0 ]] || { echo "Error: --timeout requiere segundos > 0." >&2; exit 2; }
@@ -96,6 +115,11 @@ fi
 
 if [[ -n "$ONLY_LAYER" && ! "$ONLY_LAYER" =~ ^[1-4]$ ]]; then
   echo "Error: --only-layer debe estar entre 1 y 4." >&2
+  exit 2
+fi
+
+if [[ -n "$SAMPLE_PCT" && ( ! "$SAMPLE_PCT" =~ ^[0-9]+$ || "$SAMPLE_PCT" -lt 1 || "$SAMPLE_PCT" -gt 100 ) ]]; then
+  echo "Error: --sample debe ser un entero entre 1 y 100." >&2
   exit 2
 fi
 
@@ -190,6 +214,33 @@ else
   done
 fi
 
+if [[ -n "$SAMPLE_PCT" && "$SAMPLE_PCT" -lt 100 ]]; then
+  if [[ -z "$SEED" ]]; then
+    SEED="$(python3 -c 'import secrets; print(secrets.token_hex(4))')"
+  fi
+  echo "SEED: ${SEED} (muestreo ${SAMPLE_PCT}% en capas >= 2; capa 1 siempre 100%)"
+elif [[ -n "$SEED" ]]; then
+  echo "SEED: ${SEED}"
+fi
+
+sample_indices() {
+  local layer="$1" pct="$2" seed="$3"
+  shift 3
+  python3 - "$layer" "$pct" "$seed" "$@" <<'PY'
+import math, random, sys
+layer = sys.argv[1]
+pct = int(sys.argv[2])
+seed = sys.argv[3]
+idxs = [int(x) for x in sys.argv[4:]]
+k = max(1, math.ceil(len(idxs) * pct / 100.0))
+k = min(k, len(idxs))
+rng = random.Random(f"{seed}:L{layer}")
+picked = sorted(rng.sample(idxs, k))
+for p in picked:
+    print(p)
+PY
+}
+
 failed_layer=0
 failed_in_layer=0
 total_in_layer=0
@@ -209,12 +260,30 @@ for current_layer in "${SELECTED_LAYERS[@]}"; do
     continue
   fi
 
+  unset SAMPLED_SET
+  declare -A SAMPLED_SET=()
+  use_sample=0
+  if [[ -n "$SAMPLE_PCT" && "$SAMPLE_PCT" -lt 100 && "$current_layer" -ge 2 ]]; then
+    use_sample=1
+    while IFS= read -r picked_idx; do
+      [[ -n "$picked_idx" ]] && SAMPLED_SET["$picked_idx"]=1
+    done < <(sample_indices "$current_layer" "$SAMPLE_PCT" "$SEED" "${layer_indices[@]}")
+  fi
+
   layer_fails=0
+  executed_in_layer=0
   fail_names=()
   fail_logs=()
 
   for idx in "${layer_indices[@]}"; do
     name="${NAMES[$idx]}"
+    if (( use_sample )) && [[ -z "${SAMPLED_SET[$idx]+x}" ]]; then
+      echo "[OMIT-SAMPLE] L${current_layer} ${name}"
+      log_tsv "$current_layer" "$name" "SAMPLE_SKIP" "0"
+      continue
+    fi
+
+    executed_in_layer=$((executed_in_layer + 1))
     cmd="${CMDS[$idx]}"
     out_file="$TMP_DIR/check_${idx}.log"
     start_s=$SECONDS
@@ -250,7 +319,7 @@ for current_layer in "${SELECTED_LAYERS[@]}"; do
   if (( layer_fails > 0 )); then
     failed_layer="$current_layer"
     failed_in_layer="$layer_fails"
-    total_in_layer="${#layer_indices[@]}"
+    total_in_layer="$executed_in_layer"
     for k in "${!fail_names[@]}"; do
       echo "--- Últimas ${TAIL_LINES} líneas de L${current_layer} ${fail_names[$k]} ---"
       tail -n "$TAIL_LINES" "${fail_logs[$k]}" || true

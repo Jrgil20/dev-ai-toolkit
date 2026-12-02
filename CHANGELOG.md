@@ -11,6 +11,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). F
 - `vendor/design-doc-mermaid`: verificada la copia contra upstream sin cambios de contenido; renovadas sus fechas de sincronización y revisión.
 - `CATALOG.md` regenerado.
 
+## 2026-12-02 — Delegación proactiva en el skill opencode
+
+### Agregado
+- `.gitignore`: ignora `.atl/`, estado local del registro de skills.
+
+### Cambiado
+- `skills/opencode/SKILL.md`: agregada la sección "Proactive delegation during planning" y ampliada la descripción para indicar cuándo delegar pasos acotados durante la planificación; actualizadas las fechas `updated`/`review-by`.
+
 ## 2026-12-02 — Marco de verificación anti-slop
 
 ### Agregado
@@ -18,10 +26,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). F
 - `skills/property-based-testing`: diseño y revisión de pruebas basadas en propiedades sobre invariantes (fast-check, Hypothesis, proptest), con `references/property-catalog.md` y `references/oracle-review-checklist.md`.
 - `skills/architecture-fitness-functions`: codificación de reglas arquitectónicas bloqueantes (dependency-cruiser, import-linter, ArchUnit, ArchUnitNET, Semgrep, ESLint, Ruff), con `references/rules-by-stack.md`, plantillas en `assets/` y 4 reglas Semgrep con fixtures emparejados (`ruleid:`/`ok:`).
 - `skills/adversarial-verification`: separación de contexto entre implementador y falsificador con bloqueo criptográfico de contratos y tests de aceptación (`scripts/oracle-lock.sh`, `references/contract-template.md`, `references/falsifier-prompt.md`).
-- `adapters/claude-code/agents/falsifier.md`: subagente verificador adversarial en contexto limpio que precarga `adversarial-verification` y `property-based-testing`.
+- `adapters/claude-code/agents/falsifier.md`: subagente verificador adversarial en contexto limpio que precarga `adversarial-verification` y `property-based-testing`, con modos `exhaustivo` (dominio crítico) y `muestreo` (selección sorpresa de vectores en cambios rutinarios).
 - `skills/real-integration-testing`: política de cero mocks por defecto con Testcontainers por stack, fakes estrictos, contract testing (`oasdiff`, Pact) y `scripts/mock-audit.sh`.
 - `skills/verification-metrics`: 4 métricas empíricas anti-slop (mutation score, tasa de captura automática vs. humana, retrabajo/reverts en 7 días y tiempo de revisión enfocado al oráculo), con `references/escape-ledger.md`, `scripts/catch-rate.sh` y `scripts/rework-rate.sh`.
-- `skills/anti-slop-pipeline`: marco integrador en 4 capas (*cheapest-first*) con `scripts/verify-pipeline.sh`, `references/adoption-ratchet.md`, `references/layer-catalog.md` y `assets/verify-pipeline.conf.example`.
+- `skills/anti-slop-pipeline`: marco integrador en 4 capas (*cheapest-first*) con `scripts/verify-pipeline.sh` (incluyendo muestreo estocástico auditable `--sample` + `--seed` en capas ≥ 2 manteniendo Capa 1 siempre al 100 % para evitar complacencia del agente), `references/adoption-ratchet.md`, `references/layer-catalog.md` y `assets/verify-pipeline.conf.example`.
 - `verify-pipeline.conf`: configuración raíz de dogfooding que valida este repositorio en Capas 1 y 3.
 - Suites de pruebas sin red: `tests/mutation_scope_test.sh`, `tests/survivors_report_test.sh`, `tests/fitness_rules_test.sh`, `tests/oracle_lock_test.sh`, `tests/mock_audit_test.sh`, `tests/catch_rate_test.sh`, `tests/rework_rate_test.sh` y `tests/verify_pipeline_test.sh`.
 
