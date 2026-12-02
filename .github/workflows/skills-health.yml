@@ -28,6 +28,10 @@ jobs:
       - run: pip install pyyaml
       - name: Validar estructura y fechas
         run: python3 scripts/toolkit.py validate
+      - name: Linter de diseño de skills
+        run: python3 scripts/skill_lint.py
+      - name: Validar evals
+        run: python3 scripts/eval_kit.py validate --strict
       - name: Verificar sintaxis de install.sh
         run: bash -n install.sh
       - name: Probar recon_audit.sh
@@ -42,7 +46,11 @@ jobs:
             tests/mock_audit_test.sh \
             tests/catch_rate_test.sh \
             tests/rework_rate_test.sh \
-            tests/verify_pipeline_test.sh; do
+            tests/verify_pipeline_test.sh \
+            tests/skill_lint_test.sh \
+            tests/eval_kit_test.sh \
+            tests/skill_usage_test.sh \
+            tests/papercut_test.sh; do
             bash "$t"
           done
 

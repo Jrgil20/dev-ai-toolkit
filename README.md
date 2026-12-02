@@ -19,7 +19,11 @@ dev-ai-toolkit/
 ├── README.md · CATALOG.md (generado) · CHANGELOG.md
 ├── install.sh                       # symlinks → ~/.claude/ (o ./.claude con --project)
 ├── verify-pipeline.conf             # pipeline anti-slop dogfooding de este repositorio
-├── scripts/toolkit.py               # validate (spec + fechas + vencidos) · catalog (genera CATALOG.md)
+├── scripts/
+│   ├── toolkit.py                   # validate (spec + fechas + vencidos) · catalog · external
+│   ├── skill_lint.py                # linter de diseño de skills propios
+│   ├── eval_kit.py                  # valida evals y genera hojas de ejecución
+│   └── skill_usage.py               # telemetría local de invocaciones (fuera del repo)
 ├── .github/workflows/skills-health.yml  # valida en PR + issue mensual con lo vencido/atrasado
 ├── .github/dependabot.yml           # PR mensual si un submódulo de external/ tiene cambios
 ├── docs/
@@ -27,6 +31,8 @@ dev-ai-toolkit/
 │   └── agent-installation-spec.md   # instalación nativa en 14+ agentes (matriz Gentle-AI)
 ├── catalog/
 │   └── community.yaml               # paquetes de la comunidad: commit, fecha verificada, instalación
+├── evals/                           # casos de activación + prompts reales por skill
+├── papercuts/                       # reportes de fricción agrupados por skill
 ├── skills/                          # PROPIOS — se instalan con install.sh
 │   ├── code-review/ · test-strategy/ · commit-and-pr/ · tech-docs/
 │   ├── clean-architecture/ · ddd-patterns/          (+ references/ bajo demanda)
@@ -43,7 +49,8 @@ dev-ai-toolkit/
 │   ├── property-based-testing/      # PBT sobre invariantes: fast-check, Hypothesis, proptest (Capa 3)
 │   ├── mutation-testing/            # mutación incremental + reporte de sobrevivientes (Capa 3)
 │   ├── real-integration-testing/    # cero mocks por defecto, Testcontainers y mock-audit.sh (Capa 4)
-│   └── verification-metrics/        # 4 métricas empíricas: catch-rate.sh y rework-rate.sh
+│   ├── verification-metrics/        # 4 métricas empíricas: catch-rate.sh y rework-rate.sh
+│   └── log-papercut/                 # registra fricción de herramientas (scripts/papercut.sh)
 ├── standalone/                      # PROPIOS autocontenidos — se instalan aparte
 │   └── ai-first-security-auditor/   # auditoría + remediación (scripts/ + references/)
 ├── external/                        # TERCEROS como submódulos git (siguen la rama upstream)
@@ -78,6 +85,22 @@ Marco determinista y adversarial en **4 capas (*cheapest-first*)** para mantener
 ```bash
 bash skills/anti-slop-pipeline/scripts/verify-pipeline.sh
 ```
+
+## Calidad de skills
+
+Cuatro señales deterministas para que un skill no se degrade en silencio. Ninguna llama a un modelo ni usa red: el juicio queda para quien ejecuta la eval.
+
+| Herramienta | Comando | Qué responde |
+|---|---|---|
+| Linter de diseño | `python3 scripts/skill_lint.py [--strict]` | ¿La `description` dispara?, ¿tiene recuperación de errores y límites?, ¿embebe un `.mcp.json`? |
+| Evals | `python3 scripts/eval_kit.py validate --strict` · `sheet <skill>` | ¿Se activa con las frases correctas y no con las adyacentes? ¿Qué prompts reales lo prueban? |
+| Uso local | `python3 scripts/skill_usage.py report` | ¿Qué skills se usan, cuáles nunca y cuáles son candidatos a retiro? |
+| Papercuts | `skills/log-papercut` | ¿Dónde falló una herramienta y qué la arreglaría? |
+
+- El linter aplica solo a skills propios (`skills/`, `standalone/`); no toca `vendor/` ni `external/`. Reglas y criterios manuales en [`docs/skill-design-rules.md`](docs/skill-design-rules.md).
+- Protocolo de evals en [`evals/README.md`](evals/README.md): 5 % golden con mocks, 80 % prompts reales graduados por trayectoria, 15 % juicio del autor, más ablación con y sin skill.
+- La telemetría guarda solo `{fecha, skill, disparo, agente, commit}` en `$XDG_STATE_HOME/dev-ai-toolkit/usage.jsonl`; nunca prompts ni archivos. Hook en [`docs/usage-telemetry.md`](docs/usage-telemetry.md).
+- Los papercuts se versionan en [`papercuts/`](papercuts/README.md), agrupados por skill; el loop de triage está en ese README.
 
 ## Fechas y obsolescencia
 
@@ -205,16 +228,20 @@ Sube la carpeta del skill en Configuración → Capacidades. Los subagentes no a
 | "la política RLS no deja leer a este tenant" (proyecto con Supabase) | `supabase` (pack `supabase`) |
 | "agrega una función serverless y redirecciones" (proyecto en Netlify) | `netlify-functions`, `netlify-config` (pack `netlify`) |
 | "este componente re-renderiza demasiado" (proyecto React) | `vercel-react-best-practices` (pack `react`) |
+| "esta herramienta no hace lo que dice su ayuda", "esto me hizo perder media hora" | `log-papercut` (reporte en `papercuts/<skill>/`) |
 
 Para forzar un skill en Claude Code: `/code-review`, `/test-strategy`, etc. Para forzar un agente: `@code-reviewer revisa los cambios de auth`.
 
 ## Agregar un skill propio
 
 1. `mkdir skills/<nombre>` y crea `SKILL.md` con `name` (igual a la carpeta), `description` y el bloque `metadata` de arriba.
-2. La `description` decide el auto-disparo: incluye qué hace **y** las frases del usuario que deben activarlo.
+2. La `description` decide el auto-disparo: incluye qué hace **y** las frases del usuario que deben activarlo; declara también cuándo **no** usarlo.
 3. Cuerpo < 100 líneas; lo extenso va a `references/` con instrucción explícita de cuándo leerlo. Datos que caducan (precios, versiones) van en un archivo de referencia con fecha por fila.
-4. `python3 scripts/toolkit.py validate && python3 scripts/toolkit.py catalog`.
-5. `./install.sh` (crea el symlink faltante) y prueba con 2-3 prompts reales.
+4. `python3 scripts/toolkit.py validate`.
+5. `python3 scripts/skill_lint.py --skill <nombre> --strict` (sin avisos).
+6. Copia `evals/_template/` a `evals/<nombre>/`: ≥3 frases que deben activarlo, ≥2 adyacentes que no, y ≥2 prompts reales con resultado esperado. Luego `python3 scripts/eval_kit.py validate --strict`.
+7. `python3 scripts/toolkit.py catalog`.
+8. `./install.sh` (crea el symlink faltante), pruébalo con 2-3 prompts reales y confirma con `python3 scripts/skill_usage.py report`.
 
 ## Convenciones de frontmatter
 
