@@ -2,7 +2,7 @@
 
 Rama: `feat/skill-quality-tooling` · Entrega: `single-pr` (4 puntos pedidos juntos) · Runner: `bash tests/*_test.sh` + `python3 scripts/toolkit.py validate`
 
-Herramientas deterministas para llevar al repo las prácticas del artículo de Uber sobre skills a escala: linter de diseño, evals mínimos, telemetría local de uso y reporte de fricción (*papercuts*). Sin red, sin llamadas a modelos y sin dependencias nuevas fuera de PyYAML.
+Herramientas deterministas para llevar al repo las prácticas del artículo de Uber sobre skills a escala: linter de diseño, evals mínimos, telemetría local de uso y reporte de fricción (*papercuts*). Tests y CI sin red ni modelos; el circuito 1 (`eval_kit.py run`) es manual y opt-in. Sin dependencias nuevas fuera de PyYAML.
 
 ## Specs
 
@@ -35,9 +35,11 @@ Nuevo `scripts/eval_kit.py`:
 - `sheet SKILL [--root DIR]`: hoja de ejecución imprimible con casos numerados, columnas de registro (¿auto-disparó? trayectoria, resultado, notas), recordatorio de ablación (mismo prompt con y sin skill, comparación ciega) y guía de 70–90 % de acierto.
 - `list [--root DIR]`: skills con evals.
 
-Semilla: `evals/_template/` y `evals/code-review/` (casos redactados contra la `description` real de `skills/code-review`). Protocolo completo en `evals/README.md` (5 % golden, 80 % prompts reales, 15 % juicio del autor; ablación; sin llamadas a modelos desde el repo).
+Semilla: `evals/_template/` y `evals/code-review/` (casos redactados contra la `description` real de `skills/code-review`). Protocolo completo en `evals/README.md` (5 % golden, 80 % prompts reales, 15 % juicio del autor; ablación). Los tests y CI no llaman a modelos; `run` es el circuito manual opt-in.
 
-**Circuito 1 — esta laptop.** Antes de CI o de cualquier entorno remoto, cada eval se corre en una sesión limpia del agente local (Claude Code/OpenCode) con los skills instalados por `install.sh`. Se registra disparo, trayectoria y resultado en `evals/<skill>/runs/YYYY-MM-DD.md` usando la hoja de `sheet`; el hook de `skill_usage.py` confirma el disparo real. Los circuitos remotos (sandbox, CI) son posteriores: primero hay que descartar la dependencia del entorno del autor, como encontró Uber con sus devpods.
+**Registro:** `run` mide activación y escribe `evals/<skill>/runs/YYYY-MM-DD-HHMMSS.md` (sin sobrescribir). La trayectoria y la ablación se registran a mano con `sheet`, que imprime la hoja de ejecución.
+
+**Circuito 1 — esta laptop.** Antes de CI o de cualquier entorno remoto, cada eval se corre en una sesión limpia del agente local (Claude Code/OpenCode) con los skills instalados por `install.sh`. La activación se registra automáticamente en `evals/<skill>/runs/YYYY-MM-DD-HHMMSS.md` con `eval_kit.py run`; la trayectoria y la ablación se registran a mano con `sheet`. El hook de `skill_usage.py` confirma el disparo real en sesiones normales. Los circuitos remotos (sandbox, CI) son posteriores: primero hay que descartar la dependencia del entorno del autor, como encontró Uber con sus devpods.
 
 Aceptación: `bash tests/eval_kit_test.sh` cubre árbol válido, skill inexistente, conteos insuficientes, duplicados, YAML inválido, `--strict`, `_template` ignorado y `sheet`.
 
@@ -84,7 +86,7 @@ Aceptación: `python3 scripts/toolkit.py validate` 0 errores, `python3 scripts/t
 | T3 | S3 | delegada (writer C) | completada | `tests/skill_usage_test.sh` 89/89; reporte local sin prompts |
 | T4 | S4 | delegada (writer D) | completada | `tests/papercut_test.sh` 41/41; `skill_lint --skill log-papercut --strict` 0 WARN |
 | T5 | S5 | inline (parent) | completada | README/AGENTS/CHANGELOG/maintenance/CI; `CATALOG.md` regenerado (51 elementos) |
-| T6 | S1-S5 | inline (parent) + verificador | en curso | suite completa 15/15; falta verificador de T5 |
+| T6 | S1-S5 | inline (parent) + verificador | en curso | verificador: 0 blockers, S1-S5 cumplen; recheck focal de correcciones pendiente |
 
 Risk: T1-T4 `none` (scripts y archivos nuevos, opt-in). T5 `item 5` (CI). El verificador independiente cubre el diff completo de T5 al final.
 
@@ -98,3 +100,4 @@ Risk: T1-T4 `none` (scripts y archivos nuevos, opt-in). T5 `item 5` (CI). El ver
 - L6 (2026-12-02, evidencia del circuito 1): `opencode run -m opencode-go/deepseek-v4.1-flash --format json --archived` invocó `skill=code-review` con el prompt del diff de login y devolvió la plantilla esperada (veredicto ❌ + hallazgos 🔴). El runner parsea eventos `tool_use` con `part.tool == "skill"`.
 - L7 (2026-12-02, primera corrida oficial): `eval_kit.py run code-review` dio 5/6 must y 4/4 must-not; una segunda pasada de `--case must` dio 4/6. Total 9/12 (75 %), dentro de la banda 70–90 %. Los misses son frases sin objeto en cwd vacío; con diff real el disparo fue consistente. Los dos reportes quedan en `evals/code-review/runs/`.
 - L8 (2026-12-02, CATALOG): regenerado tras inicializar netlify/vercel; además de `log-papercut`, corrige las fechas `added` de 4 agentes (2026-07-01 real vs 2026-12-02 previo) y la fila de `security-audit`.
+- L9 (2026-12-02, verificador): 0 blockers; S1-S5 cumplen. Advisories corregidas: contrato determinista vs circuito manual (A1/A2), `--skill`+`--from-hook` ahora mutuamente excluyentes (A3, exit 2), redacción de `--skill` en log-papercut (A4), precedencia de estado y campos de telemetría (A5). Además: `PAPERCUTS_ROOT` aísla efectos secundarios, aviso si el skill no está instalado y caso D3 autocontenido. Circuito log-papercut post-install: 3/3 must.

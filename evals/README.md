@@ -24,7 +24,7 @@ mide la **calidad de la ejecución** una vez activado.
 
 | Parte | Qué cubre | Cómo se evalúa |
 |---|---|---|
-| **5 % golden con mocks** | Casos fijos de regresión: routing, formato de salida, pasos obligatorios. | Respuestas y llamadas a herramientas simuladas (*mocks*) para que el resultado sea reproducible y barato. Nunca se llama a un modelo desde este repo. |
+| **5 % golden con mocks** | Casos fijos de regresión: routing, formato de salida, pasos obligatorios. | Respuestas y llamadas a herramientas simuladas (*mocks*) para que el resultado sea reproducible y barato. Los tests y CI no llaman a un modelo; el circuito local (`run`) es manual y opt-in. |
 | **80 % prompts reales graduados por trayectoria** | Casos tomados de conversaciones reales, ordenados de simple a complejo. | Se evalúa la **trayectoria** (qué leyó, qué pasos siguió, qué verificó), no solo la respuesta final. |
 | **15 % juicio del autor** | Tono, utilidad, criterio, casos ambiguos. | Revisión humana registrada en la columna de notas. |
 
@@ -96,6 +96,11 @@ corrida final.
 sobrescribe (sufija `-2`, `-3`… si coincide el segundo). `--out -` imprime a stdout,
 `--out PATH` escribe en esa ruta y `--json` emite el resultado legible por máquina.
 Sin `--fail-on-miss` el comando reporta y sale 0; con el flag sale 1 si hay mismatch.
+
+**Aislamiento de efectos secundarios**: el runner exporta `PAPERCUTS_ROOT=<directorio
+del caso>` para que los skills que escriben (como `log-papercut`) lo hagan dentro del
+temporal y no en el repo. Cualquier skill con otro efecto secundario debe honrar una
+variable equivalente antes de entrar al circuito.
 
 CI y entornos remotos son circuitos posteriores: aquí no se ejecutan modelos desde
 los tests ni desde el repositorio; los tests usan un `opencode` falso en `PATH`.

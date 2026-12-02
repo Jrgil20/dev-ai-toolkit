@@ -258,5 +258,13 @@ check "-h: documenta log" contains "$OUT" "log"
 check "-h: documenta report" contains "$OUT" "report"
 check "-h: documenta --from-hook" contains "$OUT" "--from-hook"
 
+# --- 16. --skill y --from-hook son mutuamente excluyentes
+OUT="$(printf '{}' | python3 "$SCRIPT" log --from-hook --skill code-review \
+  --state-dir "$WORK/conflict" 2>"$WORK/stderr")"
+CODE=$?
+check "hook+skill: sale 2" test "$CODE" -eq 2
+check "hook+skill: explica el conflicto" contains "$(cat "$WORK/stderr")" "not allowed with"
+check "hook+skill: no escribe estado" test ! -e "$WORK/conflict/usage.jsonl"
+
 echo "skill_usage_test: $passed passed, $failed failed"
 (( failed == 0 ))

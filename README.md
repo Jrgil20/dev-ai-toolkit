@@ -88,7 +88,7 @@ bash skills/anti-slop-pipeline/scripts/verify-pipeline.sh
 
 ## Calidad de skills
 
-Cuatro señales deterministas para que un skill no se degrade en silencio. Ninguna llama a un modelo ni usa red: el juicio queda para quien ejecuta la eval.
+Cuatro señales deterministas para que un skill no se degrade en silencio. Salvo el circuito local (`run`, manual y opt-in), ninguna llama a un modelo ni usa red: el juicio queda para quien ejecuta la eval.
 
 | Herramienta | Comando | Qué responde |
 |---|---|---|

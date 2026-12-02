@@ -32,6 +32,9 @@ check() {
 
 contains() { [[ "$1" == *"$2"* ]]; }
 lacks() { [[ "$1" != *"$2"* ]]; }
+env_isolated() {
+  awk -F'|' '$1 != $2 || $1 !~ /eval-kit-/ { bad = 1 } END { exit bad ? 1 : 0 }' "$WORK/env.log"
+}
 
 # Árbol mínimo: dos skills propios (skills/ y standalone/), un eval válido y la
 # plantilla _template con listas vacías (si validate la leyera, fallaría).
@@ -240,6 +243,9 @@ if [ -n "${FAKE_OPENCODE_LOG:-}" ]; then
 fi
 prompt=""
 for arg in "$@"; do prompt="$arg"; done
+if [ -n "${FAKE_ENV_LOG:-}" ]; then
+  printf '%s|%s\n' "$PWD" "${PAPERCUTS_ROOT:-}" >> "$FAKE_ENV_LOG"
+fi
 emit() { printf '%s\n' "$1"; }
 case "$prompt" in
   *FAKE-ERROR*)
@@ -293,7 +299,9 @@ EOF
 }
 
 make_run_tree "$WORK/run-tree"
+export FAKE_ENV_LOG="$WORK/env.log"
 run_eval run demo-skill --root "$WORK/run-tree" --out -
+unset FAKE_ENV_LOG
 check "run: sale 0" test "$CODE" -eq 0
 check "run: tabla con las columnas pedidas" contains "$OUT" "| Caso | Esperado | Observado | Resultado | Duración |"
 row_name="$(printf '%s\n' "$OUT" | grep -F 'FAKE-NAME' || true)"
@@ -312,6 +320,8 @@ check "run: must-not con otro skill queda ok" contains "$row_other" "✅ ok"
 check "run: resumen must 4/4" contains "$OUT" "must: 4/4"
 check "run: resumen must-not 2/2" contains "$OUT" "must-not: 2/2"
 check "run --out -: no crea runs/" test ! -d "$WORK/run-tree/evals/demo-skill/runs"
+check "run: aisla cada caso con PAPERCUTS_ROOT" env_isolated
+check "run: un caso por prompt" test "$(wc -l < "$WORK/env.log" | tr -d ' ')" -eq 6
 
 # --- 15. Reporte por defecto, sin sobrescribir
 make_run_tree "$WORK/file-tree"
@@ -392,6 +402,17 @@ check "run --json: incluye un hit" contains "$OUT" '"result": "hit"'
 run_eval run ghost --root "$WORK/run-tree"
 check "run skill inexistente: sale 2" test "$CODE" -eq 2
 check "run skill inexistente: lo explica" contains "$ERR" "ghost"
+
+# --- 22. Aviso si el skill no está instalado en el HOME del circuito
+make_run_tree "$WORK/notinstalled-tree"
+OLD_HOME="$HOME"
+export HOME="$WORK/fake-home"
+mkdir -p "$HOME"
+run_eval run demo-skill --root "$WORK/notinstalled-tree" --out -
+export HOME="$OLD_HOME"
+check "no instalado: avisa por stderr" contains "$ERR" "no está instalado"
+check "no instalado: no bloquea la corrida" test "$CODE" -eq 0
+check "no instalado: lo registra en el reporte" contains "$OUT" "Aviso:"
 
 echo "eval_kit_test: $passed passed, $failed failed"
 (( failed == 0 ))

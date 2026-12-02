@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import re
 import shlex
 import shutil
@@ -390,12 +391,16 @@ def run_case(skill: str, case_id: str, group: str, prompt: str,
              model: str | None, timeout: float) -> CaseResult:
     cmd = run_command(prompt, model)
     case_dir = tempfile.mkdtemp(prefix="eval-kit-")
+    env = os.environ.copy()
+    # Los skills con efectos secundarios (p. ej. log-papercut) deben escribir
+    # dentro del caso, no en el repo real.
+    env["PAPERCUTS_ROOT"] = case_dir
     started = time.monotonic()
     invoked: set[str] = set()
     error: str | None = None
     try:
         proc = subprocess.run(cmd, cwd=case_dir, capture_output=True, text=True,
-                              timeout=timeout)
+                              timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
         error = f"timeout de {timeout:g}s"
     except FileNotFoundError:
@@ -456,7 +461,8 @@ def cell(text: str) -> str:
 
 
 def render_run_markdown(skill: str, model: str | None,
-                        results: list[CaseResult]) -> str:
+                        results: list[CaseResult],
+                        install_warning: str | None = None) -> str:
     generated = datetime.datetime.now().isoformat(timespec="seconds")
     lines = [
         f"# Eval run — {skill}",
@@ -465,6 +471,10 @@ def render_run_markdown(skill: str, model: str | None,
         f"- Modelo: {model or '(por defecto del CLI)'}",
         f"- Casos: {len(results)}",
         "- Mide: activación del skill, no la calidad de la respuesta.",
+    ]
+    if install_warning:
+        lines.append(f"- Aviso: {install_warning}")
+    lines += [
         "",
         "| Caso | Esperado | Observado | Resultado | Duración |",
         "|---|---|---|---|---|",
@@ -494,10 +504,13 @@ def render_run_markdown(skill: str, model: str | None,
 
 
 def render_run_json(skill: str, model: str | None,
-                    results: list[CaseResult]) -> str:
+                    results: list[CaseResult],
+                    install_warning: str | None = None) -> str:
     payload = {
         "skill": skill,
         "model": model,
+        "installed": install_warning is None,
+        "warning": install_warning,
         "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
         "cases": [
             {
@@ -527,6 +540,19 @@ def unique_report_path(base: Path) -> Path:
         candidate = base.with_name(f"{base.stem}-{n}{base.suffix}")
         n += 1
     return candidate
+
+
+def installed_paths(skill: str) -> list[Path]:
+    home = Path.home()
+    return [
+        home / ".claude" / "skills" / skill,
+        home / ".config" / "opencode" / "skills" / skill,
+        home / ".agents" / "skills" / skill,
+    ]
+
+
+def is_installed(skill: str) -> bool:
+    return any(path.exists() for path in installed_paths(skill))
 
 
 def cmd_run(root: Path, skill: str, model: str | None, which: str, timeout: float,
@@ -561,6 +587,14 @@ def cmd_run(root: Path, skill: str, model: str | None, which: str, timeout: floa
               file=sys.stderr)
         return 2
 
+    installed = is_installed(skill)
+    install_warning = None
+    if not installed:
+        install_warning = (
+            f"'{skill}' no está instalado en ~/.claude/skills ni en las rutas de "
+            "OpenCode; corre ./install.sh antes de interpretar los misses.")
+        print(f"AVISO: {install_warning}", file=sys.stderr)
+
     if dry_run:
         print(f"Dry-run: {len(cases)} caso(s) de evals/{skill}/triggers.yaml; "
               "cada caso usa un cwd temporal (mktemp -d).")
@@ -571,8 +605,8 @@ def cmd_run(root: Path, skill: str, model: str | None, which: str, timeout: floa
     results = [run_case(skill, case_id, group, prompt, model, timeout)
                for case_id, group, prompt in cases]
 
-    content = render_run_json(skill, model, results) if json_out \
-        else render_run_markdown(skill, model, results)
+    content = render_run_json(skill, model, results, install_warning) if json_out \
+        else render_run_markdown(skill, model, results, install_warning)
     if out == "-":
         print(content, end="")
     elif out:

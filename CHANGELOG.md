@@ -9,7 +9,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). F
 - `docs/skill-design-rules.md`: reglas, origen (prácticas de Uber para skills a escala) y criterios manuales que no se automatizan.
 - `evals/` y `scripts/eval_kit.py`: casos de activación (debe/no debe disparar), prompts reales, plantilla, semilla para `code-review` y hoja de ejecución con protocolo 5/80/15 y ablación.
 - `scripts/skill_usage.py` y `docs/usage-telemetry.md`: telemetría local en `$XDG_STATE_HOME/dev-ai-toolkit/usage.jsonl` (skill, disparo, agente, commit), hook `PostToolUse` y reporte de skills sin uso; nunca guarda prompts ni archivos.
-- `skills/log-papercut/`: skill y `scripts/papercut.sh` para registrar fricción estructurada en `papercuts/<skill>/`, con `references/report-format.md` y loop de triage en `papercuts/README.md`.
+- `skills/log-papercut/`: skill y `scripts/papercut.sh` para registrar fricción estructurada en `papercuts/<skill>/`, con `references/report-format.md`, loop de triage en `papercuts/README.md` y aislamiento por `PAPERCUTS_ROOT` para evals.
 - `tests/skill_lint_test.sh`, `tests/eval_kit_test.sh`, `tests/skill_usage_test.sh` y `tests/papercut_test.sh`.
 - `README.md`, `AGENTS.md` y `docs/maintenance.md`: secciones de calidad de skills, comandos de verificación y cadencia de revisión/retiro.
 - `.github/workflows/skills-health.yml`: corre el linter, valida las evals y ejecuta los tests nuevos.

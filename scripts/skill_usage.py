@@ -332,14 +332,15 @@ def main(argv=None) -> int:
     log = sub.add_parser("log", help="registra una invocación de skill",
                          description="Registra una invocación de skill. Desde un hook, "
                                      "usa --from-hook y el JSON del stdin.")
-    log.add_argument("--skill", metavar="NAME", help="nombre del skill invocado")
+    mode = log.add_mutually_exclusive_group()
+    mode.add_argument("--skill", metavar="NAME", help="nombre del skill invocado")
+    mode.add_argument("--from-hook", action="store_true",
+                      help="lee el JSON del hook por stdin; nunca falla ni escribe ruido")
     log.add_argument("--trigger", choices=TRIGGERS, default=None,
                      help="cómo se disparó: auto (por defecto con --from-hook) o "
                           "manual (por defecto a mano)")
     log.add_argument("--source", default="unknown", metavar="NAME",
                      help="agente o mecanismo que invocó (por defecto: unknown)")
-    log.add_argument("--from-hook", action="store_true",
-                     help="lee el JSON del hook por stdin; nunca falla ni escribe ruido")
     log.add_argument("--state-dir", metavar="DIR",
                      help="directorio de estado (por defecto: entorno/XDG/HOME)")
     log.set_defaults(func=cmd_log)

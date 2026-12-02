@@ -50,6 +50,7 @@ check "--help: documenta --title" contains "$OUT" "--title"
 check "--help: documenta --expected" contains "$OUT" "--expected"
 check "--help: documenta --workaround" contains "$OUT" "--workaround"
 check "--help: documenta --dir" contains "$OUT" "--dir"
+check "--help: documenta PAPERCUTS_ROOT" contains "$OUT" "PAPERCUTS_ROOT"
 
 # --- 1. Creación completa con --dir temporal
 run_cmd --skill verification-metrics \
@@ -64,6 +65,23 @@ run_cmd --skill verification-metrics \
 check "creación: sale 0" test "$CODE" -eq 0
 check "creación: reporta la ruta creada" contains "$OUT" "$WORK/repo-a/papercuts/verification-metrics/"
 check "creación: escribe exactamente un reporte" test "$(file_count "$WORK/repo-a/papercuts/verification-metrics")" -eq 1
+
+# --- 1b. Aislamiento por PAPERCUTS_ROOT y precedencia de --dir
+OUT="$(PAPERCUTS_ROOT="$WORK/repo-env" bash "$SCRIPT" --skill toolkit \
+  --title "Aislamiento por entorno" 2>"$WORK/stderr")"
+CODE=$?
+check "PAPERCUTS_ROOT: sale 0" test "$CODE" -eq 0
+check "PAPERCUTS_ROOT: escribe bajo la raíz indicada" \
+  test "$(file_count "$WORK/repo-env/papercuts/toolkit")" -eq 1
+
+OUT="$(PAPERCUTS_ROOT="$WORK/repo-env" bash "$SCRIPT" --skill toolkit \
+  --title "Dir gana al entorno" --dir "$WORK/repo-dir" 2>"$WORK/stderr")"
+CODE=$?
+check "--dir: sale 0" test "$CODE" -eq 0
+check "--dir: gana sobre PAPERCUTS_ROOT" \
+  test "$(file_count "$WORK/repo-dir/papercuts/toolkit")" -eq 1
+check "--dir: no escribe en PAPERCUTS_ROOT" \
+  test "$(find "$WORK/repo-env/papercuts/toolkit" -name '*dir-gana*' | wc -l | tr -d ' ')" -eq 0
 
 mapfile -t FILES < <(find "$WORK/repo-a/papercuts/verification-metrics" -maxdepth 1 -type f -name '*.md' | sort)
 REPORT="${FILES[0]:-}"

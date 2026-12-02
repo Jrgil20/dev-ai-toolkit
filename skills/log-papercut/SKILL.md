@@ -48,7 +48,7 @@ Un **papercut** es una fricción pequeña y reproducible: la herramienta no hace
 
 - **Exit 2:** falta `--skill`/`--title` o un valor es inválido. Ejecuta `bash skills/log-papercut/scripts/papercut.sh --help` y corrige el argumento.
 - **Exit 1 con «ya existe»:** dos reportes con el mismo título en el mismo segundo. Espera un segundo o ajusta el título; nunca borres el archivo existente.
-- **Skill inválido:** usa solo minúsculas ASCII, números y guiones; debe coincidir con una carpeta de skill.
+- **Skill inválido:** usa solo minúsculas ASCII, números y guiones; debe ser el skill o la herramienta afectada, no el proyecto donde ocurrió.
 - **Sin permiso de escritura:** repite con `--dir <ruta escribible>` y mueve el archivo al repo después.
 - **No reproduce:** no inventes el «ocurrido». Registra las condiciones y el intento fallido como evidencia.
 
@@ -64,4 +64,6 @@ Un **papercut** es una fricción pequeña y reproducible: la herramienta no hace
 
 - Formato exacto, ejemplo completo y reglas: `references/report-format.md`.
 - Script: `scripts/papercut.sh` (`--help` documenta todas las opciones).
+- En un circuito de evaluación, el runner exporta `PAPERCUTS_ROOT` al directorio temporal
+  del caso; no pases `--dir` ni sobrescribas esa variable, o el reporte caerá en el repo real.
 - Ciclo de triage, estados y qué no incluir: [`papercuts/README.md`](../../papercuts/README.md).

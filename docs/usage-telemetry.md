@@ -30,7 +30,8 @@ Puedes borrar el archivo cuando quieras: la telemetría se reinicia sin afectar 
 
 ## Precedencia del estado
 
-El directorio de estado se resuelve en este orden (gana el primero que exista):
+El directorio de estado se resuelve en este orden (gana el primero definido; el
+directorio se crea al primer evento):
 
 1. `--state-dir DIR`
 2. `$DEV_AI_TOOLKIT_STATE_DIR`

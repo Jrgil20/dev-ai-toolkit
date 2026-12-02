@@ -5,7 +5,7 @@
 must_trigger:
   - "registra un papercut de este comando"
   - "anota esta fricción: el flag --json no existe"
-  - "el comando sale 0 pero no escribe nada"
+  - "el comando papercut.sh sale 0 pero no escribe nada"
 must_not_trigger:
   - "corrige el bug de este comando"
   - "documenta esta herramienta en el README"

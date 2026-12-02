@@ -18,7 +18,7 @@ Estructura y filosofía: `README.md`. Política de fechas y mantenimiento: `docs
   `python3 scripts/eval_kit.py validate --strict`.
 - Fricción real de una herramienta o skill (flag que no existe, error silencioso, comando que sale 0
   con error): registrarla con `log-papercut` en `papercuts/<skill>/`, sin secretos ni rutas personales.
-- La telemetría de uso (`python3 scripts/skill_usage.py`) guarda solo skill, disparo, agente y commit;
+- La telemetría de uso (`python3 scripts/skill_usage.py`) guarda solo fecha, skill, disparo, agente y commit;
   nunca prompts ni contenido de archivos. No es fuente de verdad para `review-by`.
 - `vendor/` se copia sin modificar (re-sync en `docs/maintenance.md` §4).
   `external/` son submódulos: no editar en el lugar.

@@ -16,6 +16,7 @@
 #   --fix TEXTO          Fix propuesto para el dueño del skill o herramienta.
 #   --agent NOMBRE       Agente o persona que registra el papercut.
 #   --dir DIR            Raíz donde crear papercuts/ (por defecto, la raíz del repo).
+#   PAPERCUTS_ROOT       Variable de entorno: raíz alternativa; --dir tiene precedencia.
 #   -h, --help           Muestra esta ayuda.
 #
 # Destino:
@@ -123,7 +124,7 @@ fi
 SCRIPT_PATH="$(readlink -f -- "${BASH_SOURCE[0]}")"
 SCRIPT_DIR="$(dirname -- "$SCRIPT_PATH")"
 REPO_ROOT="$(readlink -f -- "$SCRIPT_DIR/../../..")"
-ROOT_DIR="${DIR:-$REPO_ROOT}"
+ROOT_DIR="${DIR:-${PAPERCUTS_ROOT:-$REPO_ROOT}}"
 
 if [[ -e "$ROOT_DIR" && ! -d "$ROOT_DIR" ]]; then
   die "--dir '$ROOT_DIR' existe y no es un directorio."
