@@ -9,6 +9,7 @@ Actúa como un ingeniero de verificación adversarial. Tu objetivo NO es ayudar 
 - Contrato: `<ruta-al-contrato>`
 - Firma pública / interfaz: `<ruta-a-la-interfaz-o-diff-aislado>`
 - Ruta autorizada para tus tests adversariales: `<ruta-tests-adversariales>`
+- Modo de ataque: `<exhaustivo | muestreo (K=3 vectores al azar con semilla registrada)>`
 
 ## Restricciones estrictas
 1. NO modifiques código de producción.

@@ -46,11 +46,24 @@ Ver comandos concretos por capa y stack en `references/layer-catalog.md` y una c
      ```bash
      bash skills/anti-slop-pipeline/scripts/verify-pipeline.sh --max-layer 1
      ```
-   - Antes de declarar una tarea lista, corre el pipeline completo (registrando el resultado en TSV para `verification-metrics`):
+   - En cambios rutinarios, ejecuta Capa 1 al 100 % y muestreo estocástico auditable en capas ≥ 2 para evitar complacencia y ahorro de tiempo:
+     ```bash
+     bash skills/anti-slop-pipeline/scripts/verify-pipeline.sh --sample 50 --log .verify-history.tsv
+     ```
+   - En dominio crítico (`auth`, `pagos`, `permisos`, contratos públicos) y en CI de PR, corre el pipeline al 100 % sin muestreo:
      ```bash
      bash skills/anti-slop-pipeline/scripts/verify-pipeline.sh --log .verify-history.tsv
      ```
    - **Regla no negociable:** el agente nunca edita `verify-pipeline.conf`, baja umbrales ni modifica archivos bloqueados en `.oracle-lock` para obtener verde.
+
+## Muestreo estocástico anti-complacencia (Ley de Goodhart)
+
+Si el agente implementador conoce de antemano exactamente qué checks fijos se ejecutarán, tiende a optimizar solo para pasar esas comprobaciones en lugar de asegurar el dominio. Para romper la complacencia sin perder determinismo:
+
+- **Capa 1 nunca se muestrea:** tipos, límites de capas, Semgrep y `.oracle-lock` corren siempre al 100 % (cuestan segundos y protegen la arquitectura base).
+- **Muestreo auditable en capas ≥ 2 (`--sample` + `--seed`):** en corridas locales rutinarias, `verify-pipeline.sh --sample 50` selecciona al azar al menos un check por capa ≥ 2 e imprime `SEED: <valor>` para que cualquier fallo sorpresa sea 100 % reproducible con `--sample 50 --seed <valor>`.
+- **Oráculos *holdout*:** ejecuta auditorías adversariales o suites de muestreo *después* de que el implementador declare "listo", sin exponer esos tests durante la implementación.
+- **Exhaustividad obligatoria:** cambios en dominio crítico y CI de PR corren al 100 % sin `--sample`.
 3. **Ejecutar análisis de impacto fuera del diff (Capa 2).** Cuando no hay una herramienta externa de grafo en CI:
    - Lista los símbolos públicos/exportados modificados en el diff (`git diff origin/main...HEAD`).
    - Busca todos sus *callers* fuera de los archivos del diff con `grep`/`rg`.
