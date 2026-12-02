@@ -1,0 +1,23 @@
+rules:
+  - id: handler-requires-session
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Todo handler HTTP exportado debe llamar a await requireSession(...) en la primera línea."
+    patterns:
+      - pattern: |
+          export async function $FN(...) {
+            ...
+          }
+      - pattern-not: |
+          export async function $FN(...) {
+            await requireSession(...);
+            ...
+          }
+      - pattern-not: |
+          export async function $FN(...) {
+            const $S = await requireSession(...);
+            ...
+          }
+      - metavariable-regex:
+          metavariable: $FN
+          regex: "^(GET|POST|PUT|PATCH|DELETE|handler)$"

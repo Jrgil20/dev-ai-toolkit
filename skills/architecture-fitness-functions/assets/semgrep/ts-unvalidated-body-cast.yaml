@@ -1,0 +1,6 @@
+rules:
+  - id: ts-unvalidated-body-cast
+    languages: [typescript]
+    severity: ERROR
+    message: "No hagas casteo directo de req.body sin validación en tiempo de ejecución (usa Zod, Valibot o DTO validador)."
+    pattern: $REQ.body as $T

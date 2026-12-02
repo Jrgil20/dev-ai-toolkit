@@ -1,0 +1,14 @@
+rules:
+  - id: no-empty-catch
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "No silencies excepciones con un bloque catch vacío; registra, mapea o relanza el error."
+    pattern-either:
+      - pattern: |
+          try {
+            ...
+          } catch ($E) {}
+      - pattern: |
+          try {
+            ...
+          } catch {}
