@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-02 — Delegación proactiva en el skill opencode
+
+### Agregado
+- `.gitignore`: ignora `.atl/`, estado local del registro de skills.
+
+### Cambiado
+- `skills/opencode/SKILL.md`: agregada la sección "Proactive delegation during planning" y ampliada la descripción para indicar cuándo delegar pasos acotados durante la planificación; actualizadas las fechas `updated`/`review-by`.
+
 ## 2026-12-02 — Marco de verificación anti-slop
 
 ### Agregado
