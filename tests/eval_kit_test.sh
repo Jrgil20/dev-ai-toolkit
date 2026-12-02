@@ -414,5 +414,12 @@ check "no instalado: avisa por stderr" contains "$ERR" "no está instalado"
 check "no instalado: no bloquea la corrida" test "$CODE" -eq 0
 check "no instalado: lo registra en el reporte" contains "$OUT" "Aviso:"
 
+# --- 23. Instalación por proyecto: .claude/skills en el cwd
+mkdir -p "$WORK/proj/.claude/skills/demo-skill"
+OUT="$(cd "$WORK/proj" && python3 "$SCRIPT" run demo-skill --root "$WORK/run-tree" --dry-run 2>"$WORK/stderr")"
+CODE=$?
+check "proyecto: sale 0" test "$CODE" -eq 0
+check "proyecto: no avisa de no instalado" lacks "$(cat "$WORK/stderr")" "no está instalado"
+
 echo "eval_kit_test: $passed passed, $failed failed"
 (( failed == 0 ))

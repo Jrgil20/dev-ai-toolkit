@@ -82,11 +82,11 @@ Aceptación: `python3 scripts/toolkit.py validate` 0 errores, `python3 scripts/t
 | ID | Spec | Ruta | Estado | Evidencia |
 |---|---|---|---|---|
 | T1 | S1 | delegada (writer A) | completada | `tests/skill_lint_test.sh` 45/45; `skill_lint.py` sobre 25 skills: 0 ERROR, 53 WARN (backlog) |
-| T2 | S2 | delegada (writer B) | completada | `tests/eval_kit_test.sh` 92/92; `evals/code-review` + `evals/log-papercut` validados; circuito 1: 9/12 must (75 %), 4/4 must-not |
+| T2 | S2 | delegada (writer B) | completada | `tests/eval_kit_test.sh` 97/97; `evals/code-review` + `evals/log-papercut` validados; circuito 1: code-review 9/12 must (75 %), log-papercut 3/3, must-not 6/6 |
 | T3 | S3 | delegada (writer C) | completada | `tests/skill_usage_test.sh` 89/89; reporte local sin prompts |
 | T4 | S4 | delegada (writer D) | completada | `tests/papercut_test.sh` 41/41; `skill_lint --skill log-papercut --strict` 0 WARN |
 | T5 | S5 | inline (parent) | completada | README/AGENTS/CHANGELOG/maintenance/CI; `CATALOG.md` regenerado (51 elementos) |
-| T6 | S1-S5 | inline (parent) + verificador | en curso | verificador: 0 blockers, S1-S5 cumplen; recheck focal de correcciones pendiente |
+| T6 | S1-S5 | inline (parent) + verificador | completada | verificador: 0 blockers; recheck focal sin blockers funcionales; flecos A1 y aviso por proyecto corregidos |
 
 Risk: T1-T4 `none` (scripts y archivos nuevos, opt-in). T5 `item 5` (CI). El verificador independiente cubre el diff completo de T5 al final.
 

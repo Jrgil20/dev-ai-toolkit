@@ -544,10 +544,14 @@ def unique_report_path(base: Path) -> Path:
 
 def installed_paths(skill: str) -> list[Path]:
     home = Path.home()
+    cwd = Path.cwd()
     return [
         home / ".claude" / "skills" / skill,
         home / ".config" / "opencode" / "skills" / skill,
         home / ".agents" / "skills" / skill,
+        cwd / ".claude" / "skills" / skill,
+        cwd / ".opencode" / "skills" / skill,
+        cwd / ".agents" / "skills" / skill,
     ]
 
 

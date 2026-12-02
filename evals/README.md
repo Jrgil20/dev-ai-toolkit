@@ -43,8 +43,8 @@ cuerpo, o considera retirarlo. Registra la comparación en las notas.
 1. `python3 scripts/eval_kit.py sheet <skill>` imprime la hoja de ejecución.
 2. Copia cada prompt en una sesión limpia de tu agente, **sin nombrar el skill**.
 3. Anota si se auto-disparó, la trayectoria observada, el resultado y las notas.
-4. Para los golden, usa un fixture o una respuesta simulada ya acordada; el repo no
-   ejecuta modelos, APIs ni red.
+4. Para los golden, usa un fixture o una respuesta simulada ya acordada; el método
+   golden no ejecuta modelos, APIs ni red.
 5. Guarda la hoja completada junto al PR o en el issue de revisión del skill. No
    commitees transcripciones con datos privados.
 
@@ -102,8 +102,9 @@ del caso>` para que los skills que escriben (como `log-papercut`) lo hagan dentr
 temporal y no en el repo. Cualquier skill con otro efecto secundario debe honrar una
 variable equivalente antes de entrar al circuito.
 
-CI y entornos remotos son circuitos posteriores: aquí no se ejecutan modelos desde
-los tests ni desde el repositorio; los tests usan un `opencode` falso en `PATH`.
+CI y entornos remotos son circuitos posteriores: los tests y CI no ejecutan modelos
+(usan un `opencode` falso en `PATH`); `run` es el circuito manual que sí abre sesiones
+reales.
 
 ## Qué registrar
 
