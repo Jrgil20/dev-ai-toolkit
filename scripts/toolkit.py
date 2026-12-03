@@ -6,8 +6,9 @@ Subcomandos:
              archivos referenciados, SOURCE.md de vendor/, submódulos de external/
              y el catálogo de comunidad. Reporta lo vencido y lo que vence pronto.
   catalog    Genera CATALOG.md con fechas y estado de vigencia de todo el kit.
-  external   Compara cada submódulo de external/ con su rama upstream (requiere red)
-             y dice si está al día o cuántos commits va atrasado.
+  external   Compara cada submódulo de external/ y cada recurso de
+             catalog/frontend-anti-slop.yaml con su upstream (requiere red) y dice
+             si está al día o cuántos commits va atrasado. Nunca clona nada.
 
 Uso:
   python3 scripts/toolkit.py validate [--fail-on-stale] [--today YYYY-MM-DD]
@@ -42,6 +43,13 @@ SOURCE_KEYS = ["upstream-repo", "upstream-path", "upstream-commit", "upstream-co
                "license", "synced", "review-by", "modified"]
 COMMUNITY_KEYS = ["id", "repo", "kind", "license", "upstream-commit", "upstream-commit-date",
                   "verified", "review-by", "vendored", "recommended", "install"]
+# Registro de recursos externos anti-slop de frontend/UI (solo metadata, sin instalar).
+FRONTEND_KEYS = ["id", "name", "repo", "layer", "kind", "license", "upstream-commit",
+                 "upstream-commit-date", "verified", "review-by", "purpose", "install",
+                 "dependencies", "when", "incompatible-with"]
+FRONTEND_RULE_IDS = ("lazy-install", "context-isolation", "priority-order")
+FRONTEND_KINDS = {"reference", "skill", "toolkit", "rubric", "engine"}
+FRONTEND_MONTHS = 3
 SOON_DAYS = 30
 SKIP_DATE_TAG = "[skip-date]"
 AGENT_MONTHS = 6
@@ -362,6 +370,147 @@ def load_community(rep: Report, vendor_names: set[str]) -> tuple[list[Item], dic
     return items, entries
 
 
+def load_frontend(rep: Report, today: dt.date) -> tuple[list[Item], dict]:
+    """Recursos externos anti-slop de frontend/UI: solo metadata, nunca instalación.
+
+    Devuelve las entradas como `Item` (para vencimientos y conteos) y el documento
+    completo (reglas, capas, routing) para renderizarlo en CATALOG.md.
+    """
+    path = ROOT / "catalog" / "frontend-anti-slop.yaml"
+    where = "catalog/frontend-anti-slop.yaml"
+    data: dict = {}
+    if not path.exists():
+        rep.err(where, "no existe")
+        return [], data
+    loaded = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if not isinstance(loaded, dict):
+        rep.err(where, "el documento debe ser un mapa YAML")
+        return [], {}
+    data = loaded
+
+    rules = data.get("rules")
+    if not isinstance(rules, list) or not rules:
+        rep.err(where, "falta la lista 'rules' con las reglas operativas")
+        rules = []
+    rule_ids = []
+    for rule in rules:
+        if not isinstance(rule, dict):
+            rep.err(where, "cada regla debe ser un mapa")
+            continue
+        rid = rule.get("id", "?")
+        rule_ids.append(rid)
+        for key in ("id", "label", "text"):
+            if not isinstance(rule.get(key), str) or not rule[key].strip():
+                rep.err(f"{where}#rule:{rid}", f"falta '{key}'")
+    for required in FRONTEND_RULE_IDS:
+        if required not in rule_ids:
+            rep.err(where, f"falta la regla operativa '{required}'")
+    for dup in sorted({rid for rid in rule_ids if rule_ids.count(rid) > 1}):
+        rep.err(where, f"id de regla duplicado: {dup}")
+
+    layers = data.get("layers")
+    if not isinstance(layers, list) or not layers:
+        rep.err(where, "falta la lista 'layers'")
+        layers = []
+    layer_ids = []
+    for layer in layers:
+        if not isinstance(layer, dict):
+            rep.err(where, "cada capa debe ser un mapa")
+            continue
+        layer_ids.append(layer.get("id", "?"))
+        for key in ("id", "title"):
+            if not isinstance(layer.get(key), str) or not layer[key].strip():
+                rep.err(f"{where}#layer:{layer.get('id', '?')}", f"falta '{key}'")
+
+    routing = data.get("routing")
+    if not isinstance(routing, dict):
+        rep.err(where, "falta el mapa 'routing' con la matriz de exclusión mutua")
+        routing = {}
+    for key in ("never-combine", "allowed"):
+        block = routing.get(key)
+        if not isinstance(block, dict):
+            rep.err(where, f"routing.{key} debe ser un mapa con heading e items")
+            continue
+        if not isinstance(block.get("heading"), str) or not block["heading"].strip():
+            rep.err(where, f"routing.{key} sin 'heading'")
+        items = block.get("items")
+        if not isinstance(items, list) or not items or not all(
+                isinstance(i, str) and i.strip() for i in items):
+            rep.err(where, f"routing.{key} debe tener 'items' no vacíos")
+
+    entries = data.get("entries")
+    if not isinstance(entries, list) or not entries:
+        rep.err(where, "falta la lista 'entries'")
+        entries = []
+    items, seen = [], set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            rep.err(where, "cada entrada debe ser un mapa")
+            continue
+        eid = entry.get("id", "?")
+        w = f"{where}#{eid}"
+        for key in FRONTEND_KEYS:
+            if key not in entry:
+                rep.err(w, f"falta '{key}'")
+        if eid in seen:
+            rep.err(w, "id duplicado")
+        seen.add(eid)
+        if entry.get("layer") not in layer_ids:
+            rep.err(w, f"layer inválido: {entry.get('layer')!r}")
+        if entry.get("kind") not in FRONTEND_KINDS:
+            rep.err(w, f"kind inválido: {entry.get('kind')!r}")
+        for key in ("name", "repo", "license", "purpose", "when"):
+            if not isinstance(entry.get(key), str) or not entry[key].strip():
+                rep.err(w, f"'{key}' debe ser texto no vacío")
+        if "path" in entry and (not isinstance(entry["path"], str)
+                                or not entry["path"].strip()):
+            rep.err(w, "'path' debe ser texto no vacío si se declara")
+        install = entry.get("install")
+        if not isinstance(install, dict) or not install or not all(
+                isinstance(v, str) and v.strip() for v in install.values()):
+            rep.err(w, "install debe ser un mapa no vacío de comandos o instrucciones")
+        deps = entry.get("dependencies")
+        if not isinstance(deps, list) or not deps or not all(
+                isinstance(d, str) and d.strip() for d in deps):
+            rep.err(w, "dependencies debe ser una lista no vacía de strings")
+        inc = entry.get("incompatible-with")
+        if not isinstance(inc, list) or not inc or not all(
+                isinstance(d, str) and d.strip() for d in inc):
+            rep.err(w, "incompatible-with debe ser una lista no vacía de strings")
+        if "upstream-version" in entry and not isinstance(entry["upstream-version"], str):
+            rep.err(w, "'upstream-version' debe ser texto si se declara")
+
+        dates_ok = True
+        for key in ("verified", "review-by", "upstream-commit-date"):
+            if not is_date(entry.get(key)):
+                rep.err(w, f"{key} debe ser una fecha 'YYYY-MM-DD' válida entre comillas")
+                dates_ok = False
+        if dates_ok:
+            verified = parse_date(entry["verified"])
+            review = parse_date(entry["review-by"])
+            commit_date = parse_date(entry["upstream-commit-date"])
+            if verified > today:
+                rep.err(w, "verified está en el futuro")
+            if review <= verified:
+                rep.err(w, "review-by debe ser posterior a verified")
+            if review > add_months(verified, FRONTEND_MONTHS):
+                rep.warn(w, f"review-by excede la ventana de {FRONTEND_MONTHS} meses "
+                            "para recursos externos")
+            if commit_date > verified:
+                rep.warn(w, "upstream-commit-date es posterior a verified: re-verificar")
+            items.append(Item("frontend", entry.get("name", eid),
+                              f"https://github.com/{entry.get('repo', '')}",
+                              updated=entry["upstream-commit-date"],
+                              review_by=entry["review-by"],
+                              license=entry.get("license", ""),
+                              extra={"id": eid,
+                                     "commit": str(entry.get("upstream-commit", "")),
+                                     "version": entry.get("upstream-version", "n/a"),
+                                     "layer": entry.get("layer", ""),
+                                     "kind": entry.get("kind", "")}))
+    return items, data
+
+
 def load_external(rep: Report, community: dict[str, dict]) -> list[Item]:
     """Skills que llegan por submódulo git (external/). Las fechas de revisión salen de
     la entrada de catalog/community.yaml que declara `submodule: <path>`."""
@@ -443,7 +592,7 @@ def load_agents(rep: Report) -> list[Item]:
     return items
 
 
-def collect(today: dt.date) -> tuple[list[Item], Report]:
+def collect(today: dt.date) -> tuple[list[Item], Report, dict]:
     rep = Report()
     items = load_own("skills", "own", rep, today)
     items += load_own("standalone", "standalone", rep, today)
@@ -452,9 +601,12 @@ def collect(today: dt.date) -> tuple[list[Item], Report]:
     community, entries = load_community(
         rep, {d.name for d in (ROOT / "vendor").glob("*/") if d.is_dir()})
     items += community
+    frontend_items, frontend = load_frontend(rep, today)
+    items += frontend_items
     items += load_external(rep, entries)
     items += load_agents(rep)
-    names = [i.name for i in items if i.kind in ("own", "standalone", "vendor", "external")]
+    names = [i.name for i in items
+             if i.kind in ("own", "standalone", "vendor", "external", "frontend")]
     for dup in sorted({n for n in names if names.count(n) > 1}):
         rep.err("kit", f"nombre de skill duplicado entre carpetas: {dup}")
     for it in items:
@@ -468,11 +620,106 @@ def collect(today: dt.date) -> tuple[list[Item], Report]:
             rep.stale.append(f"{label} (vencido hace {-days} días)")
         elif days <= SOON_DAYS:
             rep.soon.append(f"{label} (vence en {days} días)")
-    return items, rep
+    return items, rep, frontend
 
 
 # --------------------------------------------------------------------------- CATALOG.md
-def render_catalog(items: list[Item], today: dt.date) -> str:
+def _cell(value) -> str:
+    """Texto seguro para una celda Markdown (sin saltos ni pipes sin escapar)."""
+    return str(value).replace("|", "\\|").replace("\n", " ")
+
+
+def _code_span(value) -> str:
+    """Code span de Markdown que tolera backticks internos (comandos con rutas)."""
+    text = _cell(value)
+    ticks = "`"
+    while ticks in text:
+        ticks += "`"
+    pad = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{ticks}{pad}{text}{pad}{ticks}"
+
+
+def _install_value(value) -> str:
+    """Los comandos van en code span; las instrucciones 'No instalar' van en prosa."""
+    text = _cell(value)
+    return text if text.startswith("No instalar") else _code_span(text)
+
+
+def render_frontend(frontend: dict, today: dt.date) -> list[str]:
+    """Sección del registro de recursos anti-slop de frontend/UI, solo metadata."""
+    entries = frontend.get("entries") or []
+    if not entries:
+        return []
+    out = [
+        "", "## Recursos externos anti-AI-slop para frontend/UI (bajo demanda)", "",
+        "Registro **solo de metadata**: estas herramientas no se instalan, clonan ni "
+        "agregan como dependencia. Se activan cuando un proyecto o tarea concreta lo "
+        "requiera (Lazy Install). Fuente: "
+        "[`catalog/frontend-anti-slop.yaml`](catalog/frontend-anti-slop.yaml).", "",
+        "### Reglas operativas", "",
+    ]
+    for idx, rule in enumerate(frontend.get("rules") or [], 1):
+        out.append(f"{idx}. **{_cell(rule.get('label', ''))}.** "
+                   f"{_cell(rule.get('text', ''))}")
+    out += ["", "### Catálogo por capas", ""]
+    by_layer: dict[str, list[dict]] = {}
+    for entry in entries:
+        by_layer.setdefault(entry.get("layer", ""), []).append(entry)
+    for layer in frontend.get("layers") or []:
+        group = by_layer.get(layer.get("id", ""))
+        if not group:
+            continue
+        out += [f"#### {_cell(layer.get('title', ''))}", ""]
+        for entry in group:
+            repo = entry.get("repo", "")
+            url = f"https://github.com/{repo}"
+            if entry.get("path"):
+                url += f"/blob/HEAD/{entry['path']}"
+            meta = (f"`{_cell(entry.get('kind', ''))}` · {_cell(entry.get('license', ''))} "
+                    f"· commit `{entry.get('upstream-commit', '')}`")
+            if entry.get("upstream-version"):
+                meta += f" · v{entry['upstream-version']}"
+            review_by = entry.get("review-by", "")
+            try:
+                status = freshness(review_by, today)
+            except (TypeError, ValueError):
+                status = "—"
+            meta += (f" · verificado {_cell(entry.get('verified', ''))}"
+                     f" · revisar antes de {_cell(review_by)} ({status})")
+            out.append(f"- **[`{_cell(entry.get('name', ''))}`]({url})** — {meta}")
+            out.append(f"  - **Propósito:** {_cell(entry.get('purpose', ''))}")
+            installs = []
+            for key, value in (entry.get("install") or {}).items():
+                installs.append(f"{_code_span(key)}: {_install_value(value)}")
+            out.append(f"  - **Instalación bajo demanda:** {'; '.join(installs)}")
+            out.append("  - **Dependencias:** "
+                       + " ".join(_cell(d) for d in entry.get("dependencies") or []))
+            out.append(f"  - **Cuándo invocarla:** {_cell(entry.get('when', ''))}")
+            out.append("  - **No coexistir con:** "
+                       + " ".join(_cell(d) for d in entry.get("incompatible-with") or []))
+            if entry.get("notes"):
+                out.append(f"  - **Notas:** {_cell(entry['notes'])}")
+            out.append("")
+        out.append("")
+    routing = frontend.get("routing") or {}
+    out += ["### Matriz de exclusión mutua y routing", ""]
+    for key in ("never-combine", "allowed"):
+        block = routing.get(key) or {}
+        heading = block.get("heading")
+        if heading:
+            out += [f"**{_cell(heading)}**", ""]
+        for item in block.get("items") or []:
+            out.append(f"- {item}")
+        out.append("")
+    out += [
+        "**Recordatorio:** la Capa 1 (`DESIGN.md`) puede acompañar a cualquier skill; "
+        "las capas 2 y 3 se usan en fases y contextos separados. No se ejecutó ningún "
+        "comando de instalación al registrar este catálogo.", "",
+    ]
+    return out
+
+
+def render_catalog(items: list[Item], today: dt.date, frontend: dict | None = None) -> str:
     def rows(kind):
         return sorted((i for i in items if i.kind == kind), key=lambda i: i.name)
 
@@ -545,6 +792,7 @@ def render_catalog(items: list[Item], today: dt.date) -> str:
         out.append(f"| [{i.path}](https://github.com/{i.path}) | {vc} | {i.updated} "
                    f"| {i.extra['verified']} | {i.license} | {rec} | {ven} | {i.review_by} "
                    f"| {freshness(i.review_by, today)} |")
+    out += render_frontend(frontend or {}, today)
     out += ["", "## Subagentes de Claude Code (`adapters/claude-code/agents/`)", "",
             "Fechas derivadas del historial git; revisión a los 6 meses del último cambio "
             "(dependen de alias de modelo y campos de Claude Code).", "",
@@ -562,10 +810,16 @@ def render_catalog(items: list[Item], today: dt.date) -> str:
 # --------------------------------------------------------------------------- external
 def cmd_external(fail_if_behind: bool) -> int:
     mods = submodules()
-    if not mods:
-        print("No hay submódulos en .gitmodules.")
+    rep = Report()
+    _, frontend = load_frontend(rep, dt.date.today())
+    if rep.errors:
+        print("catalog/frontend-anti-slop.yaml tiene errores; corre 'validate'.")
+    frontend_entries = frontend.get("entries") or []
+    if not mods and not frontend_entries:
+        print("No hay submódulos ni recursos externos bajo demanda.")
         return 0
-    behind_any = False
+
+    problems_any = False
     for sm in mods:
         ref = f"refs/heads/{sm['branch']}" if sm["branch"] else "HEAD"
         remote = git("ls-remote", sm["url"], ref)
@@ -573,11 +827,12 @@ def cmd_external(fail_if_behind: bool) -> int:
         pinned = sm["pinned"] or "?"
         if head is None:
             print(f"{sm['path']}: no se pudo consultar {sm['url']} ({ref})")
+            problems_any = True
             continue
         if head == pinned:
             print(f"{sm['path']}: al día ({pinned[:7]}, {sm['branch'] or 'HEAD'})")
             continue
-        behind_any = True
+        problems_any = True
         count = ""
         if sm["initialized"]:
             git("fetch", "-q", "origin", sm["branch"] or "HEAD", cwd=ROOT / sm["path"])
@@ -585,7 +840,30 @@ def cmd_external(fail_if_behind: bool) -> int:
             count = f", {n} commits detrás" if n else ""
         print(f"{sm['path']}: ATRASADO — fijado {pinned[:7]}, upstream {head[:7]}{count}. "
               f"Actualizar: git submodule update --remote {sm['path']}")
-    return 1 if (fail_if_behind and behind_any) else 0
+
+    if frontend_entries:
+        print("\nRECURSOS EXTERNOS BAJO DEMANDA (catalog/frontend-anti-slop.yaml)")
+        for entry in frontend_entries:
+            repo = str(entry.get("repo", "")).strip()
+            pinned = str(entry.get("upstream-commit", "")).strip()
+            if not repo or not pinned:
+                print(f"{entry.get('id', '?')}: sin repo/upstream-commit; corre 'validate'.")
+                continue
+            remote = git("ls-remote", f"https://github.com/{repo}.git", "HEAD")
+            head = remote.split()[0] if remote else None
+            if head is None:
+                print(f"{repo}: no se pudo consultar upstream (HEAD)")
+                problems_any = True
+                continue
+            if head.startswith(pinned):
+                print(f"{repo}: al día ({pinned}, HEAD)")
+                continue
+            problems_any = True
+            print(f"{repo}: ATRASADO — fijado {pinned}, upstream {head[:7]}. "
+                  "Actualizar catalog/frontend-anti-slop.yaml "
+                  "(upstream-commit, upstream-commit-date, verified, review-by) "
+                  "y correr 'catalog'.")
+    return 1 if (fail_if_behind and problems_any) else 0
 
 
 # --------------------------------------------------------------------------- CLI
@@ -596,9 +874,10 @@ def main(argv=None) -> int:
     v.add_argument("--fail-on-stale", action="store_true",
                    help="exit 1 si hay elementos con review-by vencido")
     c = sub.add_parser("catalog", help="genera CATALOG.md")
-    e = sub.add_parser("external", help="compara submódulos con su upstream (usa red)")
+    e = sub.add_parser("external",
+                       help="compara submódulos y recursos bajo demanda con upstream (usa red)")
     e.add_argument("--fail-if-behind", action="store_true",
-                   help="exit 1 si algún submódulo va atrasado respecto a upstream")
+                   help="exit 1 si algún submódulo o recurso va atrasado o no se pudo consultar")
     for p in (v, c):
         p.add_argument("--today", type=parse_date, default=dt.date.today(),
                        help="fecha de referencia (por defecto hoy)")
@@ -607,9 +886,10 @@ def main(argv=None) -> int:
     if args.cmd == "external":
         return cmd_external(args.fail_if_behind)
 
-    items, rep = collect(args.today)
+    items, rep, frontend = collect(args.today)
     if args.cmd == "catalog":
-        (ROOT / "CATALOG.md").write_text(render_catalog(items, args.today), encoding="utf-8")
+        (ROOT / "CATALOG.md").write_text(
+            render_catalog(items, args.today, frontend), encoding="utf-8")
         print(f"CATALOG.md generado ({len(items)} elementos).")
         if rep.errors:
             print(f"Atención: {len(rep.errors)} errores de validación; corre 'validate'.")
@@ -623,7 +903,8 @@ def main(argv=None) -> int:
             for line in lines:
                 print(f"  - {line}")
     counts = {k: sum(1 for i in items if i.kind == k)
-              for k in ("own", "standalone", "vendor", "external", "community", "agent")}
+              for k in ("own", "standalone", "vendor", "external", "community",
+                        "frontend", "agent")}
     print(f"\nRevisados: {counts}. Errores: {len(rep.errors)}, avisos: {len(rep.warnings)}, "
           f"vencidos: {len(rep.stale)}.")
     if rep.errors or (args.fail_on_stale and rep.stale):

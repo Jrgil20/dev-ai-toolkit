@@ -30,7 +30,8 @@ dev-ai-toolkit/
 │   ├── maintenance.md               # política de fechas, revisión y re-sync de vendor/
 │   └── agent-installation-spec.md   # instalación nativa en 14+ agentes (matriz Gentle-AI)
 ├── catalog/
-│   └── community.yaml               # paquetes de la comunidad: commit, fecha verificada, instalación
+│   ├── community.yaml               # paquetes de la comunidad: commit, fecha verificada, instalación
+│   └── frontend-anti-slop.yaml      # recursos anti-slop UI: solo metadata, instalación bajo demanda
 ├── evals/                           # casos de activación + prompts reales por skill
 ├── papercuts/                       # reportes de fricción agrupados por skill
 ├── skills/                          # PROPIOS — se instalan con install.sh
@@ -101,6 +102,21 @@ Cuatro señales deterministas para que un skill no se degrade en silencio. Salvo
 - Protocolo de evals en [`evals/README.md`](evals/README.md): 5 % golden con mocks, 80 % prompts reales graduados por trayectoria, 15 % juicio del autor, más ablación con y sin skill.
 - La telemetría guarda solo `{fecha, skill, disparo, agente, commit}` en `$XDG_STATE_HOME/dev-ai-toolkit/usage.jsonl`; nunca prompts ni archivos. Hook en [`docs/usage-telemetry.md`](docs/usage-telemetry.md).
 - Los papercuts se versionan en [`papercuts/`](papercuts/README.md), agrupados por skill; el loop de triage está en ese README.
+
+## Anti-slop de interfaz (frontend/UI, bajo demanda)
+
+Catálogo de recursos externos para UI registrado **solo como metadata**: `install.sh` no los instala, clona ni enlaza. Se activan cuando un proyecto o tarea concreta lo requiere (*Lazy Install*) y **nunca se combinan dos skills generativas de diseño en la misma sesión**; sus reglas estéticas chocan y desperdician contexto.
+
+| Capa | Recursos | Uso |
+|---|---|---|
+| 1. Especificación declarativa | `awesome-design-md`, `official-design-md` | Anclar `DESIGN.md` (tokens, tipografía, Do/Don't) antes de generar. |
+| 2. Auditoría y detección | `impeccable`, `hallmark`, `opencode-power-pack/ai-slop` | Brownfield: auditar, refactorizar y pulir; sin Chromium si no hace falta. |
+| 3. Generación | `ui-ux-pro-max-skill`, `taste-skill`, `taste-skill-classics` | Greenfield: elegir **una** y fijar la dirección de arte. |
+| Referencia | `Anti-Slop-FrontEnd` | Solo extraer checklists; no instalar el bloque completo. |
+
+Registro completo (propósito, comando de instalación bajo demanda, dependencias, disparadores y exclusiones) en [`CATALOG.md`](CATALOG.md#recursos-externos-anti-ai-slop-para-frontendui-bajo-demanda) y su fuente [`catalog/frontend-anti-slop.yaml`](catalog/frontend-anti-slop.yaml). `python3 scripts/toolkit.py external` compara el commit fijado de cada recurso con el HEAD upstream vía `git ls-remote`, sin clonar; el chequeo mensual lo incluye en el issue `stale-skills`.
+
+**Jerarquía obligatoria:** Funcionalidad > Seguridad > Respetar UI/Design System existente > Estética anti-slop.
 
 ## Fechas y obsolescencia
 

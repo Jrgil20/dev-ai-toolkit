@@ -2,6 +2,21 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-02 — Catálogo de recursos anti-slop para frontend/UI
+
+### Agregado
+- `catalog/frontend-anti-slop.yaml`: registro de 9 recursos externos anti-AI-slop para frontend/UI en 4 capas, con reglas operativas obligatorias (Lazy Install, exclusión mutua y jerarquía de prioridades), comandos de instalación bajo demanda, dependencias verificadas, disparadores, notas y matriz de routing.
+- `scripts/toolkit.py`: carga, valida y renderiza el registro; las entradas participan del chequeo de `review-by`.
+- `scripts/toolkit.py external`: además de los submódulos, compara el commit fijado de cada recurso con el HEAD upstream vía `git ls-remote`, sin clonar.
+- `.github/workflows/skills-health.yml`: el reporte mensual incluye los recursos externos bajo demanda con commits nuevos upstream.
+- `.github/dependabot.yml`: aclarado que Dependabot solo mueve submódulos; el registro lazy se vigila con `toolkit.py external`.
+- `CATALOG.md`: sección "Recursos externos anti-AI-slop para frontend/UI (bajo demanda)" (regenerado).
+- `README.md`: resumen por capas, jerarquía, enlaces al registro y alcance del chequeo remoto.
+- `docs/maintenance.md`: ubicación del registro y rutina de revisión.
+
+### Nota
+- Ninguna herramienta se instaló, clonó ni agregó como dependencia; `install.sh` no lee este registro.
+
 ## 2026-12-02 — Calidad de skills: linter, evals, uso y papercuts
 
 ### Agregado

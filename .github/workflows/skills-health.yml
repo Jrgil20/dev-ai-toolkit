@@ -73,7 +73,7 @@ jobs:
           set +e
           python3 scripts/toolkit.py validate --fail-on-stale > report.txt
           code=$?
-          echo "" >> report.txt; echo "SUBMÓDULOS (external/)" >> report.txt
+          echo "" >> report.txt; echo "RECURSOS EXTERNOS (submódulos + catálogo bajo demanda)" >> report.txt
           python3 scripts/toolkit.py external --fail-if-behind >> report.txt || code=1
           echo "code=$code" >> "$GITHUB_OUTPUT"
           cat report.txt
@@ -84,7 +84,7 @@ jobs:
         run: |
           gh label create stale-skills --color D93F0B --description "Skills con review-by vencido" --force
           {
-            echo "El chequeo mensual encontró elementos con \`review-by\` vencido o submódulos atrasados."
+            echo "El chequeo mensual encontró elementos con \`review-by\` vencido, submódulos atrasados o recursos externos bajo demanda con commits nuevos upstream."
             echo "Revisa cada uno (actualiza contenido o fechas, re-sincroniza vendor/, o márcalo deprecated) y luego corre \`python3 scripts/toolkit.py catalog\`."
             echo
             echo '```'

@@ -2,6 +2,10 @@
 # Cuando Cloudflare (u otro upstream) publique cambios, Dependabot abre un PR que
 # mueve el submódulo; el validador avisará que actualices las fechas en
 # catalog/community.yaml (upstream-commit, upstream-commit-date, verified, review-by).
+#
+# Los recursos de catalog/frontend-anti-slop.yaml NO son submódulos (Lazy Install):
+# `python3 scripts/toolkit.py external` compara sus commits con upstream vía
+# git ls-remote, sin clonar, y el workflow mensual los incluye en el issue.
 version: 2
 updates:
   - package-ecosystem: gitsubmodule
