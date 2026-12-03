@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-02 — Runner `agy` en `eval_kit.py`
+
+### Agregado
+- `scripts/eval_kit.py`: soporte para `--runner agy` en el subcomando `run` (ejecuta `agy -p ... --output-format stream-json --print-timeout ...`, detecta activación vía lectura de `SKILL.md` en `step_update`, registra `Runner` en Markdown/JSON y verifica instalación en rutas de Antigravity).
+- `tests/eval_kit_test.sh`: pruebas con un stub de `agy` en `stream-json`, manejo de errores, `--dry-run`, `--json` y detección de instalación en `~/.gemini/antigravity-cli/skills` y `.agent/skills`.
+- `evals/README.md`: documentado `--runner opencode|agy` y la detección de activación en `agy`.
+
 ## 2026-12-02 — Catálogo de recursos anti-slop para frontend/UI
 
 ### Agregado

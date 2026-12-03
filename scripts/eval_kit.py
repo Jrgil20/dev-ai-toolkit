@@ -9,16 +9,18 @@ Subcomandos:
              resultado y notas, con recordatorio de ablación.
   list       Lista los skills que tienen evals.
   run        Circuito 1 (laptop): ejecuta cada caso contra el CLI `opencode`
-             en un cwd temporal y registra si el skill se activó. Lo lanza una
-             persona; los tests usan un `opencode` falso y nunca llaman modelos.
+             o `agy` en un cwd temporal y registra si el skill se activó. Lo
+             lanza una persona; los tests usan CLIs falsos y nunca llaman
+             modelos.
 
 Uso:
   python3 scripts/eval_kit.py validate [--root DIR] [--strict]
   python3 scripts/eval_kit.py sheet SKILL [--root DIR]
   python3 scripts/eval_kit.py list [--root DIR]
-  python3 scripts/eval_kit.py run SKILL [--model M] [--case all|must|must-not]
-                            [--timeout S] [--out PATH] [--dry-run] [--json]
-                            [--fail-on-miss] [--root DIR]
+  python3 scripts/eval_kit.py run SKILL [--runner opencode|agy] [--model M]
+                            [--case all|must|must-not] [--timeout S]
+                            [--out PATH] [--dry-run] [--json] [--fail-on-miss]
+                            [--root DIR]
 
 Requiere: Python 3.9+ y PyYAML (pip install pyyaml).
 """
@@ -48,6 +50,8 @@ MIN_TRIGGERS = 3
 MIN_NOT_TRIGGERS = 2
 MIN_PROMPTS = 2
 DEFAULT_RUN_TIMEOUT = 120.0
+RUNNERS = ("opencode", "agy")
+DEFAULT_RUNNER = "opencode"
 # Cada prompt de prompts.md es una sección de nivel 2 ("## ...").
 PROMPT_RE = re.compile(r"^##\s+\S", re.MULTILINE)
 SECTION_RE = re.compile(r"^##\s+(.+)$", re.MULTILINE)
@@ -374,12 +378,90 @@ def describe_event_error(events: list[dict]) -> str | None:
     return None
 
 
+def parse_agy_skill_path(raw_path: str) -> str | None:
+    """Extrae el nombre del skill si la ruta apunta a .../skills/<name>/SKILL.md
+    o .../standalone/<name>/SKILL.md."""
+    cleaned = raw_path.strip().replace("\\", "/")
+    if not cleaned:
+        return None
+    p = Path(cleaned)
+    if p.name == "SKILL.md" and len(p.parts) >= 3 and p.parent.parent.name in ("skills", "standalone"):
+        return p.parent.name
+    return None
+
+
+def parse_agy_output(text: str) -> tuple[list[dict], set[str]]:
+    """Eventos JSONL válidos de `agy --output-format stream-json` y skills leídos/invocados."""
+    events: list[dict] = []
+    invoked: set[str] = set()
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        events.append(event)
+        if event.get("event") != "step_update":
+            continue
+        su = event.get("step_update")
+        if not isinstance(su, dict) or su.get("step_type") != "tool":
+            continue
+        tool_info = su.get("tool_info")
+        tool_info = tool_info if isinstance(tool_info, dict) else {}
+        tool_name = su.get("tool_name") or tool_info.get("name")
+        params = tool_info.get("parameters")
+        params = params if isinstance(params, dict) else {}
+        if tool_name in ("read_file", "view_file"):
+            raw_path = params.get("Path") or params.get("path") or params.get("AbsolutePath")
+            if isinstance(raw_path, str) and raw_path.strip():
+                skill_name = parse_agy_skill_path(raw_path)
+                if skill_name:
+                    invoked.add(skill_name)
+        elif tool_name == "skill":
+            for key in ("name", "id"):
+                name = params.get(key)
+                if isinstance(name, str) and name.strip():
+                    invoked.add(name.strip())
+    return events, invoked
+
+
+def describe_agy_error(events: list[dict]) -> str | None:
+    for event in events:
+        if event.get("event") == "result":
+            res = event.get("result")
+            if isinstance(res, dict) and (res.get("status") == "ERROR" or res.get("error")):
+                return str(res.get("error") or res.get("finished_reason") or "error de agy")
+        if event.get("event") == "error" or event.get("type") == "error":
+            error = event.get("error")
+            if isinstance(error, dict):
+                name = error.get("name") or error.get("type") or "error"
+                data = error.get("data")
+                message = data.get("message") if isinstance(data, dict) else None
+                return f"{name}: {message}" if message else str(name)
+            if isinstance(error, str) and error.strip():
+                return error.strip()
+            return "error de agy"
+    return None
+
+
 def short(text: str, limit: int = 160) -> str:
     text = " ".join(text.split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def run_command(prompt: str, model: str | None) -> list[str]:
+def run_command(prompt: str, model: str | None,
+                runner: str = DEFAULT_RUNNER,
+                timeout: float = DEFAULT_RUN_TIMEOUT) -> list[str]:
+    if runner == "agy":
+        cmd = ["agy", "-p", prompt, "--output-format", "stream-json",
+               "--print-timeout", f"{max(1, int(timeout))}s"]
+        if model:
+            cmd += ["--model", model]
+        return cmd
     cmd = ["opencode", "run", "--format", "json", "--archived"]
     if model:
         cmd += ["--model", model]
@@ -388,8 +470,9 @@ def run_command(prompt: str, model: str | None) -> list[str]:
 
 
 def run_case(skill: str, case_id: str, group: str, prompt: str,
-             model: str | None, timeout: float) -> CaseResult:
-    cmd = run_command(prompt, model)
+             model: str | None, timeout: float,
+             runner: str = DEFAULT_RUNNER) -> CaseResult:
+    cmd = run_command(prompt, model, runner, timeout)
     case_dir = tempfile.mkdtemp(prefix="eval-kit-")
     env = os.environ.copy()
     # Los skills con efectos secundarios (p. ej. log-papercut) deben escribir
@@ -398,25 +481,30 @@ def run_case(skill: str, case_id: str, group: str, prompt: str,
     started = time.monotonic()
     invoked: set[str] = set()
     error: str | None = None
+    proc_timeout = timeout + 15 if runner == "agy" else timeout
     try:
         proc = subprocess.run(cmd, cwd=case_dir, capture_output=True, text=True,
-                              timeout=timeout, env=env)
+                              timeout=proc_timeout, env=env)
     except subprocess.TimeoutExpired:
         error = f"timeout de {timeout:g}s"
     except FileNotFoundError:
-        error = "no se encontró el CLI 'opencode' en PATH"
+        error = f"no se encontró el CLI '{runner}' en PATH"
     except OSError as exc:
-        error = f"no se pudo ejecutar opencode: {exc}"
+        error = f"no se pudo ejecutar {runner}: {exc}"
     else:
-        events, invoked = parse_opencode_output(proc.stdout)
-        error = describe_event_error(events)
+        if runner == "agy":
+            events, invoked = parse_agy_output(proc.stdout)
+            error = describe_agy_error(events)
+        else:
+            events, invoked = parse_opencode_output(proc.stdout)
+            error = describe_event_error(events)
         if error is None and not events:
             error = "sin eventos JSONL"
             detail = (proc.stderr or proc.stdout).strip().splitlines()
             if detail:
                 error += f": {short(detail[-1])}"
         if error is None and proc.returncode != 0:
-            error = f"opencode salió con {proc.returncode}"
+            error = f"{runner} salió con {proc.returncode}"
             detail = (proc.stderr or "").strip().splitlines()
             if detail:
                 error += f": {short(detail[-1])}"
@@ -462,12 +550,14 @@ def cell(text: str) -> str:
 
 def render_run_markdown(skill: str, model: str | None,
                         results: list[CaseResult],
-                        install_warning: str | None = None) -> str:
+                        install_warning: str | None = None,
+                        runner: str = DEFAULT_RUNNER) -> str:
     generated = datetime.datetime.now().isoformat(timespec="seconds")
     lines = [
         f"# Eval run — {skill}",
         "",
         f"- Fecha: {generated}",
+        f"- Runner: {runner}",
         f"- Modelo: {model or '(por defecto del CLI)'}",
         f"- Casos: {len(results)}",
         "- Mide: activación del skill, no la calidad de la respuesta.",
@@ -505,9 +595,11 @@ def render_run_markdown(skill: str, model: str | None,
 
 def render_run_json(skill: str, model: str | None,
                     results: list[CaseResult],
-                    install_warning: str | None = None) -> str:
+                    install_warning: str | None = None,
+                    runner: str = DEFAULT_RUNNER) -> str:
     payload = {
         "skill": skill,
+        "runner": runner,
         "model": model,
         "installed": install_warning is None,
         "warning": install_warning,
@@ -542,9 +634,16 @@ def unique_report_path(base: Path) -> Path:
     return candidate
 
 
-def installed_paths(skill: str) -> list[Path]:
+def installed_paths(skill: str, runner: str = DEFAULT_RUNNER) -> list[Path]:
     home = Path.home()
     cwd = Path.cwd()
+    if runner == "agy":
+        return [
+            home / ".gemini" / "antigravity-cli" / "skills" / skill,
+            home / ".gemini" / "antigravity-desktop" / "skills" / skill,
+            home / ".gemini" / "antigravity" / "skills" / skill,
+            cwd / ".agent" / "skills" / skill,
+        ]
     return [
         home / ".claude" / "skills" / skill,
         home / ".config" / "opencode" / "skills" / skill,
@@ -555,13 +654,13 @@ def installed_paths(skill: str) -> list[Path]:
     ]
 
 
-def is_installed(skill: str) -> bool:
-    return any(path.exists() for path in installed_paths(skill))
+def is_installed(skill: str, runner: str = DEFAULT_RUNNER) -> bool:
+    return any(path.exists() for path in installed_paths(skill, runner))
 
 
 def cmd_run(root: Path, skill: str, model: str | None, which: str, timeout: float,
             out: str | None, dry_run: bool, json_out: bool,
-            fail_on_miss: bool) -> int:
+            fail_on_miss: bool, runner: str = DEFAULT_RUNNER) -> int:
     sdir = root / "evals" / skill
     if not sdir.is_dir():
         print(f"ERROR: no existen evals para '{skill}' en {sdir}", file=sys.stderr)
@@ -591,26 +690,31 @@ def cmd_run(root: Path, skill: str, model: str | None, which: str, timeout: floa
               file=sys.stderr)
         return 2
 
-    installed = is_installed(skill)
+    installed = is_installed(skill, runner)
     install_warning = None
     if not installed:
-        install_warning = (
-            f"'{skill}' no está instalado en ~/.claude/skills ni en las rutas de "
-            "OpenCode; corre ./install.sh antes de interpretar los misses.")
+        if runner == "agy":
+            install_warning = (
+                f"'{skill}' no está instalado en ~/.gemini/antigravity-cli/skills "
+                "ni en .agent/skills; corre ./install.sh antes de interpretar los misses.")
+        else:
+            install_warning = (
+                f"'{skill}' no está instalado en ~/.claude/skills ni en las rutas de "
+                "OpenCode; corre ./install.sh antes de interpretar los misses.")
         print(f"AVISO: {install_warning}", file=sys.stderr)
 
     if dry_run:
         print(f"Dry-run: {len(cases)} caso(s) de evals/{skill}/triggers.yaml; "
               "cada caso usa un cwd temporal (mktemp -d).")
         for case_id, group, prompt in cases:
-            print(f"[{case_id} {group}] {shlex.join(run_command(prompt, model))}")
+            print(f"[{case_id} {group}] {shlex.join(run_command(prompt, model, runner, timeout))}")
         return 0
 
-    results = [run_case(skill, case_id, group, prompt, model, timeout)
+    results = [run_case(skill, case_id, group, prompt, model, timeout, runner)
                for case_id, group, prompt in cases]
 
-    content = render_run_json(skill, model, results, install_warning) if json_out \
-        else render_run_markdown(skill, model, results, install_warning)
+    content = render_run_json(skill, model, results, install_warning, runner) if json_out \
+        else render_run_markdown(skill, model, results, install_warning, runner)
     if out == "-":
         print(content, end="")
     elif out:
@@ -629,9 +733,12 @@ def cmd_run(root: Path, skill: str, model: str | None, which: str, timeout: floa
         print(f"Resultados guardados en {path}")
 
     if all(result.error for result in results):
+        if runner == "agy":
+            hint = "Verifica 'agy -p \"hola\" --output-format stream-json' y vuelve a intentar."
+        else:
+            hint = "Verifica 'opencode run --model <proveedor/modelo>' y vuelve a intentar."
         print("ERROR: todos los casos fallaron como error (CLI, auth, región o "
-              "modelo). Verifica 'opencode run --model <proveedor/modelo>' y "
-              "vuelve a intentar.", file=sys.stderr)
+              f"modelo). {hint}", file=sys.stderr)
         return 2
     if fail_on_miss and any(case_state(r, skill) in ("miss", "false_positive")
                             for r in results):
@@ -660,9 +767,11 @@ def main(argv=None) -> int:
     lst.add_argument("--root", type=Path, default=ROOT,
                      help="raíz del repo (por defecto este repo)")
 
-    r = sub.add_parser("run", help="circuito 1: ejecuta los casos con el CLI opencode")
+    r = sub.add_parser("run", help="circuito 1: ejecuta los casos con opencode o agy")
     r.add_argument("skill", help="nombre del skill (carpeta dentro de evals/)")
-    r.add_argument("--model", help="modelo 'proveedor/modelo' que se pasa a opencode")
+    r.add_argument("--runner", choices=RUNNERS, default=DEFAULT_RUNNER,
+                   help=f"CLI del agente que ejecuta los casos (por defecto {DEFAULT_RUNNER})")
+    r.add_argument("--model", help="modelo que se pasa al runner")
     r.add_argument("--case", dest="case_filter", choices=("all", "must", "must-not"),
                    default="all", help="qué casos ejecutar (por defecto all)")
     r.add_argument("--timeout", type=float, default=DEFAULT_RUN_TIMEOUT,
@@ -686,7 +795,7 @@ def main(argv=None) -> int:
         return cmd_sheet(root, args.skill)
     if args.cmd == "run":
         return cmd_run(root, args.skill, args.model, args.case_filter, args.timeout,
-                       args.out, args.dry_run, args.json, args.fail_on_miss)
+                       args.out, args.dry_run, args.json, args.fail_on_miss, args.runner)
     return cmd_list(root)
 
 
