@@ -21,6 +21,7 @@
 | [`deployment-cost-expert`](skills/deployment-cost-expert/SKILL.md) | es | pricing | 2026-11-07 | 2026-11-07 | 2027-02-07 | ✅ vigente |
 | [`executive-summary-cloud`](skills/executive-summary-cloud/SKILL.md) | es | conceptual | 2026-11-07 | 2026-11-07 | 2027-11-07 | ✅ vigente |
 | [`inference-security-hardening`](skills/inference-security-hardening/SKILL.md) | en | tooling | 2026-10-22 | 2026-10-22 | 2027-04-22 | ✅ vigente |
+| [`log-papercut`](skills/log-papercut/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`mutation-testing`](skills/mutation-testing/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`opencode`](skills/opencode/SKILL.md) | en | tooling | 2026-12-01 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`project-inception`](skills/project-inception/SKILL.md) | es | conceptual | 2026-11-07 | 2026-12-02 | 2027-12-02 | ✅ vigente |
@@ -60,6 +61,7 @@ Siguen la rama upstream: `git submodule update --remote` (o el PR mensual de Dep
 
 | Skill | Stack | Upstream | Rama | Commit fijado | Fecha del commit | Licencia | Revisar antes de | Estado |
 |---|---|---|---|---|---|---|---|---|
+| [`security-audit`](external/cloudflare-security-audit/skills/security-audit/SKILL.md) | general | [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) | main | `c1c8a8c` | 2026-09-14 | MIT | 2027-02-07 | ✅ vigente |
 | [`netlify-config`](external/netlify-context-and-tools/skills/netlify-config/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
 | [`netlify-deploy`](external/netlify-context-and-tools/skills/netlify-deploy/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
 | [`netlify-functions`](external/netlify-context-and-tools/skills/netlify-functions/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
@@ -87,8 +89,8 @@ Fechas derivadas del historial git; revisión a los 6 meses del último cambio (
 
 | Agente | Modelo | Skills precargados | Agregado | Actualizado | Revisar antes de | Estado |
 |---|---|---|---|---|---|---|
-| [`arch-auditor`](adapters/claude-code/agents/arch-auditor.md) | inherit | clean-architecture, ddd-patterns | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
-| [`code-reviewer`](adapters/claude-code/agents/code-reviewer.md) | inherit | code-review, clean-architecture | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
+| [`arch-auditor`](adapters/claude-code/agents/arch-auditor.md) | inherit | clean-architecture, ddd-patterns | 2026-07-01 | 2026-12-02 | 2027-06-02 | ✅ vigente |
+| [`code-reviewer`](adapters/claude-code/agents/code-reviewer.md) | inherit | code-review, clean-architecture | 2026-07-01 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`falsifier`](adapters/claude-code/agents/falsifier.md) | inherit | adversarial-verification, property-based-testing | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
-| [`test-runner`](adapters/claude-code/agents/test-runner.md) | haiku | — | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
-| [`usage-extractor`](adapters/claude-code/agents/usage-extractor.md) | haiku | ai-usage-report | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
+| [`test-runner`](adapters/claude-code/agents/test-runner.md) | haiku | — | 2026-07-01 | 2026-12-02 | 2027-06-02 | ✅ vigente |
+| [`usage-extractor`](adapters/claude-code/agents/usage-extractor.md) | haiku | ai-usage-report | 2026-07-01 | 2026-12-02 | 2027-06-02 | ✅ vigente |

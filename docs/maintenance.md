@@ -34,6 +34,8 @@ Todas las fechas van en formato `YYYY-MM-DD` **entre comillas** (el spec exige q
 
 ```bash
 python3 scripts/toolkit.py validate          # errores de estructura + vencidos + por vencer
+python3 scripts/skill_lint.py                # diseño: disparadores, recuperación, límites
+python3 scripts/eval_kit.py validate --strict
 python3 scripts/toolkit.py catalog           # regenera CATALOG.md
 ```
 
@@ -50,6 +52,18 @@ El validador avisa si el último commit que tocó la carpeta es posterior a `upd
 - Sigue vigente → solo mueve `review-by` (y `verified` en el catálogo).
 - Cambió → actualiza contenido, `updated` y `review-by`.
 - Ya no sirve → `status: "deprecated"` y explica el reemplazo en el cuerpo; elimínalo en una limpieza posterior.
+
+### Linter y evals
+- `python3 scripts/skill_lint.py --skill <nombre> --strict` es obligatorio para un skill nuevo; en los existentes, úsalo para priorizar arreglos (los avisos no bloquean CI).
+- Cada `evals/<skill>/triggers.yaml` fija ≥3 frases que deben activarlo y ≥2 adyacentes que no. Es la defensa contra una `description` que secuestra sesiones ajenas.
+- Al cambiar contenido, reejecuta los prompts de `evals/<skill>/prompts.md` antes de mover `review-by`. Un cambio de modelo o de agente justifica reevaluar aunque la fecha no haya vencido.
+- La ablación (mismo prompt con y sin skill, comparación ciega) decide si el cuerpo sigue ganándose sus tokens. Si no gana, acorta o retira.
+
+### Uso y retiro
+`python3 scripts/skill_usage.py report` muestra usos, último uso y skills propios sin uso. Un skill sin uso en 6 meses y con `review-by` vencido es candidato a `deprecated`; no lo borres sin registrar el reemplazo. El estado vive fuera del repo (`$XDG_STATE_HOME/dev-ai-toolkit/usage.jsonl`), así que el reporte es local y no se commitea.
+
+### Papercuts
+Cuando un agente topa con una herramienta rota, un flag inexistente o un error silencioso, registra un reporte con `log-papercut`. El loop es: agrupar por skill → triage → causa raíz → fix → eval que lo cubra → cierre. Los reportes viven en `papercuts/<skill>/` y son la entrada natural para agregar casos a `evals/`.
 
 ## 4. Re-sincronizar `vendor/`
 

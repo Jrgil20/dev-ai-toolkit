@@ -1,0 +1,10 @@
+# Plantilla de disparadores para evals/<skill>/triggers.yaml.
+# Copia este archivo, renómbralo a triggers.yaml dentro de evals/<skill>/ y
+# rellena las listas. `python3 scripts/eval_kit.py validate` ignora _template.
+#
+# must_trigger: frases reales de usuario que DEBEN activar el skill (mínimo 3).
+# must_not_trigger: frases adyacentes que NO deben activarlo (mínimo 2).
+# No repitas una frase entre ambas listas: validate lo reporta como ERROR.
+must_trigger: []
+must_not_trigger: []
+notes: ""

@@ -1,0 +1,425 @@
+#!/usr/bin/env bash
+# Tests para scripts/eval_kit.py.
+# Ejecución: bash tests/eval_kit_test.sh (sin red ni dependencias externas).
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT="$ROOT/scripts/eval_kit.py"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+passed=0
+failed=0
+OUT=""
+ERR=""
+CODE=0
+
+run_eval() {
+  OUT="$(python3 "$SCRIPT" "$@" 2>"$WORK/stderr")"
+  CODE=$?
+  ERR="$(cat "$WORK/stderr")"
+}
+
+check() {
+  local desc="$1"; shift
+  if "$@"; then
+    passed=$((passed + 1))
+  else
+    failed=$((failed + 1))
+    echo "FAIL: $desc"
+  fi
+}
+
+contains() { [[ "$1" == *"$2"* ]]; }
+lacks() { [[ "$1" != *"$2"* ]]; }
+env_isolated() {
+  awk -F'|' '$1 != $2 || $1 !~ /eval-kit-/ { bad = 1 } END { exit bad ? 1 : 0 }' "$WORK/env.log"
+}
+
+# Árbol mínimo: dos skills propios (skills/ y standalone/), un eval válido y la
+# plantilla _template con listas vacías (si validate la leyera, fallaría).
+make_tree() {
+  local dir="$1"
+  mkdir -p "$dir/skills/demo-skill" "$dir/standalone/solo-skill" \
+           "$dir/evals/demo-skill" "$dir/evals/_template"
+
+  cat > "$dir/skills/demo-skill/SKILL.md" <<'EOF'
+---
+name: demo-skill
+description: Demo para los tests de eval_kit.
+---
+EOF
+
+  cat > "$dir/standalone/solo-skill/SKILL.md" <<'EOF'
+---
+name: solo-skill
+description: Demo standalone para los tests de eval_kit.
+---
+EOF
+
+  cat > "$dir/evals/demo-skill/triggers.yaml" <<'EOF'
+must_trigger:
+  - "revisa este código"
+  - "haz un code review de este PR"
+  - "¿está bien este cambio?"
+must_not_trigger:
+  - "escribe el README del repo"
+  - "genera tests para esta función"
+notes: "Casos redactados contra la description real."
+EOF
+
+  cat > "$dir/evals/demo-skill/prompts.md" <<'EOF'
+# Prompts de demo-skill
+
+## 1. Diff con un bug de seguridad
+**Prompt:** revisa este diff que toca autenticación
+**Resultado esperado:** hallazgo 🔴 con archivo:línea y veredicto ❌.
+**Trayectoria:** contexto → corrección → seguridad.
+
+## 2. Cambio solo de estilo
+**Prompt:** dale una mirada a este cambio de nombres
+**Resultado esperado:** solo nits 🔵 y veredicto ✅.
+**Trayectoria:** contexto → mantenibilidad.
+EOF
+
+  cat > "$dir/evals/_template/triggers.yaml" <<'EOF'
+must_trigger: []
+must_not_trigger: []
+EOF
+}
+
+# --- 1. Árbol válido
+make_tree "$WORK/valid"
+run_eval validate --root "$WORK/valid"
+check "válido: sale 0" test "$CODE" -eq 0
+check "válido: resumen con 0 errores" contains "$OUT" "Errores: 0"
+check "válido: marca demo-skill OK" contains "$OUT" "OK"
+check "válido: evalúa demo-skill" contains "$OUT" "demo-skill"
+
+run_eval validate --root "$WORK/valid" --strict
+check "válido --strict: sale 0" test "$CODE" -eq 0
+check "válido --strict: 0 errores y 0 avisos" contains "$OUT" "Errores: 0, avisos: 0"
+
+# --- 2. _template ignorado (listas vacías y sin prompts.md)
+run_eval validate --root "$WORK/valid"
+check "_template: no aparece en validate" lacks "$OUT" "_template"
+
+run_eval list --root "$WORK/valid"
+check "list: sale 0" test "$CODE" -eq 0
+check "list: incluye demo-skill" contains "$OUT" "demo-skill"
+check "list: no incluye _template" lacks "$OUT" "_template"
+
+# --- 3. prompts.md ausente: WARN sin --strict, ERROR con --strict
+cp -r "$WORK/valid" "$WORK/no-prompts"
+rm "$WORK/no-prompts/evals/demo-skill/prompts.md"
+run_eval validate --root "$WORK/no-prompts"
+check "sin prompts: sale 0" test "$CODE" -eq 0
+check "sin prompts: avisa con WARN" contains "$OUT" "WARN"
+check "sin prompts: nombra prompts.md" contains "$OUT" "prompts.md"
+run_eval validate --root "$WORK/no-prompts" --strict
+check "sin prompts --strict: sale 1" test "$CODE" -eq 1
+check "sin prompts --strict: lo reporta como ERROR" contains "$OUT" "ERROR"
+
+# --- 4. Skill inexistente en skills/ y standalone/
+cp -r "$WORK/valid" "$WORK/ghost"
+mkdir -p "$WORK/ghost/evals/ghost-skill"
+cp "$WORK/valid/evals/demo-skill/triggers.yaml" "$WORK/ghost/evals/ghost-skill/"
+cp "$WORK/valid/evals/demo-skill/prompts.md" "$WORK/ghost/evals/ghost-skill/"
+run_eval validate --root "$WORK/ghost"
+check "skill inexistente: sale 1" test "$CODE" -eq 1
+check "skill inexistente: nombra ghost-skill" contains "$OUT" "ghost-skill"
+check "skill inexistente: explica dónde buscó" contains "$OUT" "skills/ghost-skill"
+
+# --- 5. Conteos insuficientes
+make_tree "$WORK/short"
+cat > "$WORK/short/evals/demo-skill/triggers.yaml" <<'EOF'
+must_trigger:
+  - "revisa este código"
+  - "haz un code review"
+must_not_trigger:
+  - "escribe el README"
+EOF
+run_eval validate --root "$WORK/short"
+check "conteos: sale 1" test "$CODE" -eq 1
+check "conteos: exige al menos 3 en must_trigger" contains "$OUT" "al menos 3"
+check "conteos: exige al menos 2 en must_not_trigger" contains "$OUT" "al menos 2"
+
+# --- 6. Duplicados entre must_trigger y must_not_trigger
+make_tree "$WORK/dup"
+cat > "$WORK/dup/evals/demo-skill/triggers.yaml" <<'EOF'
+must_trigger:
+  - "revisa este código"
+  - "haz un code review"
+  - "¿está bien este cambio?"
+must_not_trigger:
+  - "Revisa este código"
+  - "escribe el README"
+EOF
+run_eval validate --root "$WORK/dup"
+check "duplicados: sale 1" test "$CODE" -eq 1
+check "duplicados: lo reporta" contains "$OUT" "duplicad"
+
+# --- 7. Entradas vacías cuentan como faltantes
+make_tree "$WORK/blank"
+cat > "$WORK/blank/evals/demo-skill/triggers.yaml" <<'EOF'
+must_trigger:
+  - "revisa este código"
+  - ""
+  - "   "
+must_not_trigger:
+  - "escribe el README"
+  - "genera tests"
+EOF
+run_eval validate --root "$WORK/blank"
+check "entradas vacías: sale 1" test "$CODE" -eq 1
+check "entradas vacías: reporta frases vacías" contains "$OUT" "vacía"
+
+# --- 8. YAML inválido
+make_tree "$WORK/badyaml"
+printf 'must_trigger: [sin cerrar\n' > "$WORK/badyaml/evals/demo-skill/triggers.yaml"
+run_eval validate --root "$WORK/badyaml"
+check "YAML inválido: sale 1" test "$CODE" -eq 1
+check "YAML inválido: lo reporta" contains "$OUT" "YAML"
+
+# --- 9. prompts.md con menos de 2 secciones
+make_tree "$WORK/oneprompt"
+cat > "$WORK/oneprompt/evals/demo-skill/prompts.md" <<'EOF'
+# Solo un prompt
+
+## 1. Único caso
+**Prompt:** revisa esto
+EOF
+run_eval validate --root "$WORK/oneprompt"
+check "un solo prompt: sale 1" test "$CODE" -eq 1
+check "un solo prompt: exige al menos 2" contains "$OUT" "al menos 2"
+
+# --- 10. sheet: hoja de ejecución completa
+run_eval sheet demo-skill --root "$WORK/valid"
+check "sheet: sale 0" test "$CODE" -eq 0
+check "sheet: título de hoja" contains "$OUT" "Hoja de ejecución"
+check "sheet: incluye caso que debe disparar" contains "$OUT" "revisa este código"
+check "sheet: incluye caso adyacente" contains "$OUT" "escribe el README del repo"
+check "sheet: columna de auto-disparo" contains "$OUT" "Auto-disparó"
+check "sheet: columna de trayectoria" contains "$OUT" "Trayectoria"
+check "sheet: columna de resultado" contains "$OUT" "Resultado"
+check "sheet: columna de notas" contains "$OUT" "Notas"
+check "sheet: recuerda la ablación" contains "$OUT" "Ablación"
+check "sheet: guía 70-90 %" contains "$OUT" "70–90"
+check "sheet: advierte sobre el 100 %" contains "$OUT" "100"
+
+run_eval sheet no-existe --root "$WORK/valid"
+check "sheet desconocido: sale distinto de 0" test "$CODE" -ne 0
+check "sheet desconocido: explica el fallo" contains "$OUT$ERR" "no-existe"
+
+# --- 11. list sin evals
+mkdir -p "$WORK/empty"
+run_eval list --root "$WORK/empty"
+check "list vacío: sale 0" test "$CODE" -eq 0
+
+# --- 12. -h sale 0 y documenta subcomandos
+run_eval -h
+check "-h: sale 0" test "$CODE" -eq 0
+check "-h: documenta validate" contains "$OUT" "validate"
+check "-h: documenta sheet" contains "$OUT" "sheet"
+check "-h: documenta list" contains "$OUT" "list"
+check "-h: documenta run" contains "$OUT" "run"
+
+# --- 13. Uso inválido -> exit 2
+run_eval validate --root
+check "uso inválido (--root sin valor): sale 2" test "$CODE" -eq 2
+run_eval
+check "sin subcomando: sale 2" test "$CODE" -eq 2
+run_eval validate --root "$WORK/no-existe"
+check "root sin evals/: sale 1" test "$CODE" -eq 1
+
+# --- 14. Circuito 1 (run) con un `opencode` falso: nunca se llama a un modelo ---
+mkdir -p "$WORK/bin"
+cat > "$WORK/bin/opencode" <<'FAKE'
+#!/usr/bin/env bash
+# opencode falso para tests: emite JSONL canónico según el marcador del prompt.
+set -uo pipefail
+if [ -n "${FAKE_OPENCODE_LOG:-}" ]; then
+  printf '%s | %s\n' "$PWD" "$*" >> "$FAKE_OPENCODE_LOG"
+fi
+prompt=""
+for arg in "$@"; do prompt="$arg"; done
+if [ -n "${FAKE_ENV_LOG:-}" ]; then
+  printf '%s|%s\n' "$PWD" "${PAPERCUTS_ROOT:-}" >> "$FAKE_ENV_LOG"
+fi
+emit() { printf '%s\n' "$1"; }
+case "$prompt" in
+  *FAKE-ERROR*)
+    emit '{"type":"step_start","sessionID":"fake"}'
+    emit '{"type":"error","sessionID":"fake","error":{"name":"ProviderAuthError","data":{"message":"missing api key"}}}'
+    ;;
+  *FAKE-NO-EVENTS*)
+    ;;
+  *FAKE-NAME*)
+    emit '{"type":"tool_use","sessionID":"fake","part":{"type":"tool","tool":"skill","callID":"c1","state":{"status":"completed","input":{"name":"demo-skill"},"output":"ok"}}}'
+    ;;
+  *FAKE-ID*)
+    emit '{"type":"tool_use","sessionID":"fake","part":{"tool":"skill","state":{"input":{"id":"demo-skill"}}}}'
+    ;;
+  *FAKE-RAWINPUT*)
+    emit '{"type":"tool_use","sessionID":"fake","part":{"tool":"skill","state":{"rawInput":"{\"name\": \"demo-skill\"}"}}}'
+    ;;
+  *FAKE-ROOT*)
+    emit '{"type":"tool_use","sessionID":"fake","tool":"skill","state":{"input":{"name":"demo-skill"}}}'
+    ;;
+  *FAKE-OTHER*)
+    emit '{"type":"tool_use","sessionID":"fake","part":{"tool":"skill","state":{"input":{"name":"otro-skill"}}}}'
+    ;;
+  *)
+    emit '{"type":"text","sessionID":"fake","part":{"type":"text","text":"sin skills"}}'
+    ;;
+esac
+exit 0
+FAKE
+chmod +x "$WORK/bin/opencode"
+export PATH="$WORK/bin:$PATH"
+
+make_run_tree() {
+  local dir="$1" miss="${2:-}"
+  make_tree "$dir"
+  local first="FAKE-NAME revisa este código"
+  if [ "$miss" = "miss" ]; then
+    first="FAKE-MISS revisa este código"
+  fi
+  cat > "$dir/evals/demo-skill/triggers.yaml" <<EOF
+must_trigger:
+  - "$first"
+  - "FAKE-RAWINPUT revisa este otro diff"
+  - "FAKE-ID revisa este módulo"
+  - "FAKE-ROOT revisa esta función"
+must_not_trigger:
+  - "FAKE-NONE escribe el README del repo"
+  - "FAKE-OTHER prepara el commit"
+notes: "Fixtures del runner; el opencode falso emite JSONL."
+EOF
+}
+
+make_run_tree "$WORK/run-tree"
+export FAKE_ENV_LOG="$WORK/env.log"
+run_eval run demo-skill --root "$WORK/run-tree" --out -
+unset FAKE_ENV_LOG
+check "run: sale 0" test "$CODE" -eq 0
+check "run: tabla con las columnas pedidas" contains "$OUT" "| Caso | Esperado | Observado | Resultado | Duración |"
+row_name="$(printf '%s\n' "$OUT" | grep -F 'FAKE-NAME' || true)"
+row_raw="$(printf '%s\n' "$OUT" | grep -F 'FAKE-RAWINPUT' || true)"
+row_id="$(printf '%s\n' "$OUT" | grep -F 'FAKE-ID' || true)"
+row_root="$(printf '%s\n' "$OUT" | grep -F 'FAKE-ROOT' || true)"
+row_none="$(printf '%s\n' "$OUT" | grep -F 'FAKE-NONE' || true)"
+row_other="$(printf '%s\n' "$OUT" | grep -F 'FAKE-OTHER' || true)"
+check "run: state.input.name cuenta como disparo" contains "$row_name" "✅ hit"
+check "run: state.rawInput cuenta como disparo" contains "$row_raw" "✅ hit"
+check "run: state.input.id cuenta como disparo" contains "$row_id" "✅ hit"
+check "run: tool en la raíz cuenta como disparo" contains "$row_root" "✅ hit"
+check "run: must-not sin tool_use queda ok" contains "$row_none" "✅ ok"
+check "run: registra otros skills invocados" contains "$row_other" "otro-skill"
+check "run: must-not con otro skill queda ok" contains "$row_other" "✅ ok"
+check "run: resumen must 4/4" contains "$OUT" "must: 4/4"
+check "run: resumen must-not 2/2" contains "$OUT" "must-not: 2/2"
+check "run --out -: no crea runs/" test ! -d "$WORK/run-tree/evals/demo-skill/runs"
+check "run: aisla cada caso con PAPERCUTS_ROOT" env_isolated
+check "run: un caso por prompt" test "$(wc -l < "$WORK/env.log" | tr -d ' ')" -eq 6
+
+# --- 15. Reporte por defecto, sin sobrescribir
+make_run_tree "$WORK/file-tree"
+run_eval run demo-skill --root "$WORK/file-tree"
+check "run por defecto: sale 0" test "$CODE" -eq 0
+check "run por defecto: avisa la ruta" contains "$OUT" "Resultados guardados en"
+run_files=( "$WORK/file-tree/evals/demo-skill/runs/"*.md )
+check "run por defecto: crea un reporte" test "${#run_files[@]}" -eq 1
+check "run por defecto: el reporte tiene la tabla" contains "$(cat "${run_files[0]}")" "| Caso |"
+run_eval run demo-skill --root "$WORK/file-tree"
+run_files=( "$WORK/file-tree/evals/demo-skill/runs/"*.md )
+check "run por defecto: no sobrescribe (2 corridas, 2 archivos)" test "${#run_files[@]}" -eq 2
+
+# --- 16. --fail-on-miss: una muestra reporta, el flag decide
+make_run_tree "$WORK/miss-tree" miss
+run_eval run demo-skill --root "$WORK/miss-tree" --out -
+check "run sin --fail-on-miss: sale 0" test "$CODE" -eq 0
+check "run sin --fail-on-miss: reporta el miss" contains "$OUT" "❌ miss"
+run_eval run demo-skill --root "$WORK/miss-tree" --out - --fail-on-miss
+check "run --fail-on-miss: sale 1" test "$CODE" -eq 1
+
+# --- 17. Error de proveedor: es error, no «no disparó»; si son todos, exit 2
+make_tree "$WORK/error-tree"
+cat > "$WORK/error-tree/evals/demo-skill/triggers.yaml" <<'EOF'
+must_trigger:
+  - "FAKE-ERROR revisa este código"
+  - "FAKE-ERROR revisa el diff"
+  - "FAKE-ERROR mira este módulo"
+must_not_trigger:
+  - "FAKE-ERROR escribe el README"
+  - "FAKE-ERROR prepara el commit"
+EOF
+run_eval run demo-skill --root "$WORK/error-tree" --out -
+check "error de proveedor: todos error sale 2" test "$CODE" -eq 2
+check "error de proveedor: fila marcada como error" contains "$OUT" "⚠️ error"
+check "error de proveedor: incluye el motivo" contains "$OUT" "ProviderAuthError"
+check "error de proveedor: mensaje accionable" contains "$ERR" "todos los casos"
+check "error de proveedor: no dice que no disparó" lacks "$OUT" "❌ miss"
+
+# --- 18. Sin eventos JSONL también es error, no «no disparó»
+make_tree "$WORK/noevents-tree"
+cat > "$WORK/noevents-tree/evals/demo-skill/triggers.yaml" <<'EOF'
+must_trigger:
+  - "FAKE-NO-EVENTS revisa este código"
+  - "FAKE-NO-EVENTS revisa el diff"
+  - "FAKE-NO-EVENTS mira este módulo"
+must_not_trigger:
+  - "FAKE-NO-EVENTS escribe el README"
+  - "FAKE-NO-EVENTS prepara el commit"
+EOF
+run_eval run demo-skill --root "$WORK/noevents-tree" --out -
+check "sin eventos: sale 2" test "$CODE" -eq 2
+check "sin eventos: lo explica" contains "$OUT" "sin eventos JSONL"
+
+# --- 19. --dry-run: imprime comandos y no ejecuta nada
+make_run_tree "$WORK/dry-tree"
+rm -f "$WORK/executed.log"
+FAKE_OPENCODE_LOG="$WORK/executed.log" run_eval run demo-skill --root "$WORK/dry-tree" \
+  --dry-run --model fake/model
+check "dry-run: sale 0" test "$CODE" -eq 0
+check "dry-run: muestra el comando base" contains "$OUT" "opencode run --format json --archived"
+check "dry-run: incluye --model" contains "$OUT" "--model fake/model"
+check "dry-run: incluye los prompts" contains "$OUT" "FAKE-NAME"
+check "dry-run: no ejecuta opencode" test ! -f "$WORK/executed.log"
+check "dry-run: no escribe reporte" test ! -d "$WORK/dry-tree/evals/demo-skill/runs"
+
+# --- 20. --case filtra el grupo
+run_eval run demo-skill --root "$WORK/run-tree" --case must-not --out -
+check "run --case must-not: sale 0" test "$CODE" -eq 0
+check "run --case must-not: incluye N1" contains "$OUT" "N1"
+check "run --case must-not: omite D1" lacks "$OUT" "D1"
+
+# --- 21. --json y skill inexistente
+run_eval run demo-skill --root "$WORK/run-tree" --json --out -
+check "run --json: sale 0" test "$CODE" -eq 0
+check "run --json: incluye el skill" contains "$OUT" '"skill": "demo-skill"'
+check "run --json: incluye un hit" contains "$OUT" '"result": "hit"'
+run_eval run ghost --root "$WORK/run-tree"
+check "run skill inexistente: sale 2" test "$CODE" -eq 2
+check "run skill inexistente: lo explica" contains "$ERR" "ghost"
+
+# --- 22. Aviso si el skill no está instalado en el HOME del circuito
+make_run_tree "$WORK/notinstalled-tree"
+OLD_HOME="$HOME"
+export HOME="$WORK/fake-home"
+mkdir -p "$HOME"
+run_eval run demo-skill --root "$WORK/notinstalled-tree" --out -
+export HOME="$OLD_HOME"
+check "no instalado: avisa por stderr" contains "$ERR" "no está instalado"
+check "no instalado: no bloquea la corrida" test "$CODE" -eq 0
+check "no instalado: lo registra en el reporte" contains "$OUT" "Aviso:"
+
+# --- 23. Instalación por proyecto: .claude/skills en el cwd
+mkdir -p "$WORK/proj/.claude/skills/demo-skill"
+OUT="$(cd "$WORK/proj" && python3 "$SCRIPT" run demo-skill --root "$WORK/run-tree" --dry-run 2>"$WORK/stderr")"
+CODE=$?
+check "proyecto: sale 0" test "$CODE" -eq 0
+check "proyecto: no avisa de no instalado" lacks "$(cat "$WORK/stderr")" "no está instalado"
+
+echo "eval_kit_test: $passed passed, $failed failed"
+(( failed == 0 ))
