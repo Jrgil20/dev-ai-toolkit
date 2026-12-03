@@ -421,5 +421,171 @@ CODE=$?
 check "proyecto: sale 0" test "$CODE" -eq 0
 check "proyecto: no avisa de no instalado" lacks "$(cat "$WORK/stderr")" "no está instalado"
 
+# --- 24. Circuito 1 con --runner agy y un `agy` falso (stream-json) ---
+cat > "$WORK/bin/agy" <<'FAKE'
+#!/usr/bin/env bash
+# agy falso para tests: emite JSONL de --output-format stream-json según marcador.
+set -uo pipefail
+if [ -n "${FAKE_AGY_LOG:-}" ]; then
+  printf '%s | %s\n' "$PWD" "$*" >> "$FAKE_AGY_LOG"
+fi
+if [ -n "${FAKE_AGY_ENV_LOG:-}" ]; then
+  printf '%s|%s\n' "$PWD" "${PAPERCUTS_ROOT:-}" >> "$FAKE_AGY_ENV_LOG"
+fi
+prompt=""
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = "-p" ] && [ "$#" -ge 2 ]; then
+    prompt="$2"
+    shift 2
+  else
+    shift
+  fi
+done
+emit() { printf '%s\n' "$1"; }
+case "$prompt" in
+  *AGY-NO-EVENTS*)
+    ;;
+  *AGY-ERROR*)
+    emit '{"event":"init","conversation_id":"fake-agy"}'
+    emit '[agy] print timeout after 60s with turn in progress; returning partial output'
+    emit '{"event":"result","result":{"conversation_id":"fake-agy","status":"ERROR","error":"print timeout after 60s","finished_reason":"print_timeout"}}'
+    exit 3
+    ;;
+  *AGY-READ*)
+    emit '{"event":"init","conversation_id":"fake-agy"}'
+    emit '{"event":"step_update","step_update":{"step_index":2,"state":"DONE","step_type":"tool","tool_name":"read_file","tool_info":{"name":"read_file","parameters":{"Path":"/home/user/.gemini/antigravity-cli/skills/demo-skill/SKILL.md"}}}}'
+    emit '{"event":"result","result":{"conversation_id":"fake-agy","status":"OK"}}'
+    ;;
+  *AGY-VIEW*)
+    emit '{"event":"init","conversation_id":"fake-agy"}'
+    emit '{"event":"step_update","step_update":{"step_index":2,"state":"DONE","step_type":"tool","tool_name":"view_file","tool_info":{"name":"view_file","parameters":{"path":"/tmp/proj/.agent/skills/demo-skill/SKILL.md"}}}}'
+    emit '{"event":"result","result":{"conversation_id":"fake-agy","status":"OK"}}'
+    ;;
+  *AGY-STANDALONE*)
+    emit '{"event":"init","conversation_id":"fake-agy"}'
+    emit '{"event":"step_update","step_update":{"step_index":2,"state":"DONE","step_type":"tool","tool_name":"read_file","tool_info":{"name":"read_file","parameters":{"Path":"/repo/standalone/demo-skill/SKILL.md"}}}}'
+    emit '{"event":"result","result":{"conversation_id":"fake-agy","status":"OK"}}'
+    ;;
+  *AGY-OTHER*)
+    emit '{"event":"init","conversation_id":"fake-agy"}'
+    emit '{"event":"step_update","step_update":{"step_index":2,"state":"DONE","step_type":"tool","tool_name":"read_file","tool_info":{"name":"read_file","parameters":{"Path":"/home/user/.gemini/antigravity-cli/skills/otro-skill/SKILL.md"}}}}'
+    emit '{"event":"result","result":{"conversation_id":"fake-agy","status":"OK"}}'
+    ;;
+  *)
+    emit '{"event":"init","conversation_id":"fake-agy"}'
+    emit '{"event":"step_update","step_update":{"step_index":1,"state":"DONE","step_type":"agent_response"}}'
+    emit '{"event":"result","result":{"conversation_id":"fake-agy","status":"OK"}}'
+    ;;
+esac
+exit 0
+FAKE
+chmod +x "$WORK/bin/agy"
+
+make_agy_tree() {
+  local dir="$1"
+  make_tree "$dir"
+  cat > "$dir/evals/demo-skill/triggers.yaml" <<'EOF'
+must_trigger:
+  - "AGY-READ revisa este código"
+  - "AGY-VIEW revisa este diff"
+  - "AGY-STANDALONE audita este módulo"
+must_not_trigger:
+  - "AGY-NONE escribe el README"
+  - "AGY-OTHER prepara el commit"
+notes: "Fixtures para --runner agy."
+EOF
+}
+
+make_agy_tree "$WORK/agy-tree"
+export FAKE_AGY_ENV_LOG="$WORK/agy-env.log"
+run_eval run demo-skill --runner agy --root "$WORK/agy-tree" --out -
+unset FAKE_AGY_ENV_LOG
+check "agy run: sale 0" test "$CODE" -eq 0
+check "agy run: reporta Runner: agy" contains "$OUT" "- Runner: agy"
+agy_read="$(printf '%s\n' "$OUT" | grep -F 'AGY-READ' || true)"
+agy_view="$(printf '%s\n' "$OUT" | grep -F 'AGY-VIEW' || true)"
+agy_standalone="$(printf '%s\n' "$OUT" | grep -F 'AGY-STANDALONE' || true)"
+agy_none="$(printf '%s\n' "$OUT" | grep -F 'AGY-NONE' || true)"
+agy_other="$(printf '%s\n' "$OUT" | grep -F 'AGY-OTHER' || true)"
+check "agy run: read_file skills/ cuenta como hit" contains "$agy_read" "✅ hit"
+check "agy run: view_file .agent/skills/ cuenta como hit" contains "$agy_view" "✅ hit"
+check "agy run: read_file standalone/ cuenta como hit" contains "$agy_standalone" "✅ hit"
+check "agy run: must-not sin lectura de skill queda ok" contains "$agy_none" "✅ ok"
+check "agy run: registra otro skill leído" contains "$agy_other" "otro-skill"
+check "agy run: must-not con otro skill queda ok" contains "$agy_other" "✅ ok"
+check "agy run: resumen must 3/3" contains "$OUT" "must: 3/3"
+check "agy run: resumen must-not 2/2" contains "$OUT" "must-not: 2/2"
+check "agy run: aisla cada caso con PAPERCUTS_ROOT" bash -c '
+  while IFS="|" read -r d p; do
+    [ -n "$d" ] && [ "$d" = "$p" ] || exit 1
+  done < "'"$WORK"'/agy-env.log"
+'
+
+# --- 25. --runner agy errores, sin eventos, dry-run y json ---
+make_tree "$WORK/agy-err-tree"
+cat > "$WORK/agy-err-tree/evals/demo-skill/triggers.yaml" <<'EOF'
+must_trigger:
+  - "AGY-ERROR caso 1"
+  - "AGY-ERROR caso 2"
+  - "AGY-ERROR caso 3"
+must_not_trigger:
+  - "AGY-ERROR caso 4"
+  - "AGY-ERROR caso 5"
+EOF
+run_eval run demo-skill --runner agy --root "$WORK/agy-err-tree" --out -
+check "agy error: todos error sale 2" test "$CODE" -eq 2
+check "agy error: fila marcada como error" contains "$OUT" "⚠️ error"
+check "agy error: incluye motivo de result.error" contains "$OUT" "print timeout after 60s"
+check "agy error: no dice miss" lacks "$OUT" "❌ miss"
+check "agy error: hint menciona agy" contains "$ERR" "agy -p"
+
+make_tree "$WORK/agy-noev-tree"
+cat > "$WORK/agy-noev-tree/evals/demo-skill/triggers.yaml" <<'EOF'
+must_trigger:
+  - "AGY-NO-EVENTS caso 1"
+  - "AGY-NO-EVENTS caso 2"
+  - "AGY-NO-EVENTS caso 3"
+must_not_trigger:
+  - "AGY-NO-EVENTS caso 4"
+  - "AGY-NO-EVENTS caso 5"
+EOF
+run_eval run demo-skill --runner agy --root "$WORK/agy-noev-tree" --out -
+check "agy sin eventos: sale 2" test "$CODE" -eq 2
+check "agy sin eventos: lo explica" contains "$OUT" "sin eventos JSONL"
+
+rm -f "$WORK/agy-executed.log"
+FAKE_AGY_LOG="$WORK/agy-executed.log" run_eval run demo-skill --runner agy \
+  --root "$WORK/agy-tree" --dry-run --model gemini-3.8-flash-medium --timeout 45
+check "agy dry-run: sale 0" test "$CODE" -eq 0
+check "agy dry-run: muestra agy -p" contains "$OUT" "agy -p"
+check "agy dry-run: muestra stream-json" contains "$OUT" "--output-format stream-json"
+check "agy dry-run: muestra --print-timeout" contains "$OUT" "--print-timeout 45s"
+check "agy dry-run: incluye --model" contains "$OUT" "--model gemini-3.8-flash-medium"
+check "agy dry-run: no ejecuta agy" test ! -f "$WORK/agy-executed.log"
+
+run_eval run demo-skill --runner agy --root "$WORK/agy-tree" --json --out -
+check "agy json: sale 0" test "$CODE" -eq 0
+check "agy json: incluye runner agy" contains "$OUT" '"runner": "agy"'
+check "agy json: incluye hit" contains "$OUT" '"result": "hit"'
+
+# --- 26. --runner agy detección de instalación ---
+OLD_HOME="$HOME"
+export HOME="$WORK/agy-fake-home"
+mkdir -p "$HOME"
+run_eval run demo-skill --runner agy --root "$WORK/agy-tree" --dry-run
+check "agy no instalado: avisa ruta antigravity" contains "$ERR" "antigravity-cli/skills"
+
+mkdir -p "$HOME/.gemini/antigravity-cli/skills/demo-skill"
+run_eval run demo-skill --runner agy --root "$WORK/agy-tree" --dry-run
+check "agy instalado global: no avisa" lacks "$ERR" "no está instalado"
+
+rm -rf "$HOME/.gemini/antigravity-cli/skills/demo-skill"
+mkdir -p "$WORK/agy-proj/.agent/skills/demo-skill"
+OUT="$(cd "$WORK/agy-proj" && python3 "$SCRIPT" run demo-skill --runner agy --root "$WORK/agy-tree" --dry-run 2>"$WORK/stderr")"
+CODE=$?
+export HOME="$OLD_HOME"
+check "agy instalado proyecto (.agent/skills): sale 0" test "$CODE" -eq 0
+check "agy instalado proyecto (.agent/skills): no avisa" lacks "$(cat "$WORK/stderr")" "no está instalado"
+
 echo "eval_kit_test: $passed passed, $failed failed"
 (( failed == 0 ))

@@ -1,8 +1,9 @@
 # Evals de skills
 
 Evaluaciones **mínimas y reproducibles**. Los tests y CI no llaman a modelos; el
-circuito 1 se ejecuta a mano en la laptop contra el CLI `opencode`. Este directorio
-define qué casos debe superar un skill y cómo registrarlos.
+circuito 1 se ejecuta a mano en la laptop contra el CLI `opencode` (por defecto) o
+`agy` (`--runner agy`). Este directorio define qué casos debe superar un skill y
+cómo registrarlos.
 
 ## Layout
 
@@ -51,17 +52,19 @@ cuerpo, o considera retirarlo. Registra la comparación en las notas.
 ## Circuito 1 — laptop
 
 Primer circuito real de activación: se ejecuta a mano en esta máquina, contra el CLI
-`opencode`, y mide si la `description` hace que el skill se dispare. **No mide la
-calidad de la respuesta**; para eso están `prompts.md` y la ablación.
+`opencode` (`--runner opencode`, por defecto) o `agy` (`--runner agy`), y mide si la
+`description` hace que el skill se dispare. **No mide la calidad de la respuesta**;
+para eso están `prompts.md` y la ablación.
 
 **Requisitos**
 
-- CLI `opencode` en `PATH` e iniciado (auth vigente).
-- Un modelo con acceso, en formato `proveedor/modelo`.
+- CLI `opencode` o `agy` en `PATH` e iniciado (auth vigente).
+- Un modelo con acceso (`proveedor/modelo` en OpenCode, o nombre de modelo en `agy`; opcional).
 - Red disponible: el circuito crea sesiones reales.
 
 ```bash
 python3 scripts/eval_kit.py run code-review --model <proveedor/modelo>
+python3 scripts/eval_kit.py run code-review --runner agy
 python3 scripts/eval_kit.py run code-review --model <proveedor/modelo> --case must --fail-on-miss
 python3 scripts/eval_kit.py run code-review --dry-run   # ver comandos sin gastar
 ```
@@ -69,16 +72,23 @@ python3 scripts/eval_kit.py run code-review --dry-run   # ver comandos sin gasta
 Por cada caso crea un directorio temporal (`mktemp -d`) y ejecuta:
 
 ```bash
+# opencode (por defecto)
 opencode run --format json --archived [--model M] <prompt>
+
+# agy (--runner agy)
+agy -p <prompt> --output-format stream-json --print-timeout <S>s [--model M]
 ```
 
 El JSON de OpenCode es JSONL. Un evento `tool_use` cuenta como activación si
 `part.tool` (o `tool` en la raíz) es `skill` y el nombre buscado aparece en
 `part.state.input.name`, `part.state.input.id` o `part.state.rawInput` parseado como
-JSON. También se registran los demás skills invocados. Si no hay eventos o aparece un
-evento `"type":"error"` (auth, región, modelo), el caso queda **`error`**, no «no
-disparó»; si todos los casos son error, el comando sale con 2 y un mensaje
-accionable.
+JSON. En `agy` (`--output-format stream-json`), cuenta como activación todo evento
+`step_update` de `read_file` o `view_file` cuya ruta termine en
+`.../skills/<skill>/SKILL.md` o `.../standalone/<skill>/SKILL.md`. También se
+registran los demás skills invocados o leídos. Si no hay eventos o aparece un error
+(`"type":"error"` en OpenCode; `event: "result"` con `status: "ERROR"` en `agy`), el
+caso queda **`error`**, no «no disparó»; si todos los casos son error, el comando sale
+con 2 y un mensaje accionable.
 
 **Qué mide**: activación en `must_trigger` (debe disparar) y `must_not_trigger` (no
 debe disparar). **Qué no mide**: calidad, formato ni trayectoria de la respuesta.
@@ -103,7 +113,7 @@ temporal y no en el repo. Cualquier skill con otro efecto secundario debe honrar
 variable equivalente antes de entrar al circuito.
 
 CI y entornos remotos son circuitos posteriores: los tests y CI no ejecutan modelos
-(usan un `opencode` falso en `PATH`); `run` es el circuito manual que sí abre sesiones
+(usan CLIs falsos en `PATH`); `run` es el circuito manual que sí abre sesiones
 reales.
 
 ## Qué registrar
@@ -131,7 +141,8 @@ python3 scripts/eval_kit.py validate --strict   # prompts.md obligatorio
 python3 scripts/eval_kit.py list                # skills con evals
 python3 scripts/eval_kit.py sheet code-review   # hoja imprimible
 python3 scripts/eval_kit.py run code-review --dry-run          # circuito 1 sin gastar
-python3 scripts/eval_kit.py run code-review --model <prov/modelo>  # corrida real
+python3 scripts/eval_kit.py run code-review --model <prov/modelo>  # corrida real (opencode)
+python3 scripts/eval_kit.py run code-review --runner agy           # corrida real (agy)
 ```
 
 `validate` comprueba: skill existente en `skills/` o `standalone/`, `triggers.yaml`
