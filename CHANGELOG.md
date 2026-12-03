@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-03 — Skill `file-organization`
+
+### Agregado
+- `skills/file-organization/SKILL.md`: flujo de organización y limpieza segura de home, Downloads, documentos, música, fotos, tarjetas SD, cachés y temporales; incluye auditoría read-only, copia previa, deduplicación por SHA-256, clasificación por contenido, reglas de basura, montajes, credenciales y verificación de integridad.
+- `evals/file-organization/triggers.yaml` y `prompts.md`: 5 disparadores, 3 no-disparadores y 3 prompts de resultado.
+- `CATALOG.md`: entrada generada.
+
 ## 2026-12-02 — Runner `agy` en `eval_kit.py`
 
 ### Agregado
