@@ -1,0 +1,19 @@
+# Disparadores de evals/file-organization/triggers.yaml.
+# Redactados contra la description real de skills/file-organization/SKILL.md:
+# organización y limpieza segura de home, Downloads, documentos, música,
+# tarjetas SD, cachés y temporales, con auditoría y verificación.
+must_trigger:
+  - "organiza mi home, seguro hay un montón de carpetas temporales y archivos en Downloads"
+  - "ordena la música de la SD por metadatos y limpia los duplicados"
+  - "revisa qué ocupa espacio y limpia las cachés temporales"
+  - "clasifica estos documentos y deja todo bien ordenado"
+  - "aprovecha esta tarjeta SD que casi no uso"
+must_not_trigger:
+  - "revisa este código y dime si tiene bugs"
+  - "haz commit y abre un PR con estos cambios"
+  - "muéstrame cuánto espacio libre queda en el disco"
+notes: >-
+  Los casos negativos piden revisar código, entregar cambios o consultar un dato
+  puntual. Una consulta simple de espacio no debe activar el skill; una limpieza
+  con decisiones de clasificación y borrado sí. El caso de la SD activa el skill
+  porque incluye formateo, montaje, copia y verificación.
