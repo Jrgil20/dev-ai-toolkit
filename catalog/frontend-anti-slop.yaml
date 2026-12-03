@@ -78,12 +78,12 @@ entries:
     layer: declarative
     kind: reference
     license: MIT
-    upstream-commit: "2f5d107"
+    upstream-commit: "dd50aa8"
     upstream-commit-date: "2026-12-02"
     verified: "2026-12-02"
     review-by: "2027-03-02"
     purpose: >-
-      Colección de 84 archivos `DESIGN.md` extraídos de sitios reales: tokens,
+      Colección de archivos `DESIGN.md` extraídos de sitios reales: tokens,
       tipografía, paleta y reglas Do/Don't listos para anclar al agente en la raíz.
     install:
       any-agent: "No instalar como dependencia: copiar el DESIGN.md elegido al proyecto (o leerlo desde el repo) cuando se fije el design system."
@@ -131,7 +131,7 @@ entries:
     layer: audit
     kind: toolkit
     license: Apache-2.0
-    upstream-commit: "3add552"
+    upstream-commit: "773cfb9"
     upstream-commit-date: "2026-12-02"
     verified: "2026-12-02"
     review-by: "2027-03-02"
@@ -224,7 +224,7 @@ entries:
     layer: generation
     kind: engine
     license: MIT
-    upstream-commit: "ec59711"
+    upstream-commit: "9ef93c0"
     upstream-commit-date: "2026-12-02"
     verified: "2026-12-02"
     review-by: "2027-03-02"

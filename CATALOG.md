@@ -21,6 +21,7 @@
 | [`deployment-cost-expert`](skills/deployment-cost-expert/SKILL.md) | es | pricing | 2026-11-07 | 2026-11-07 | 2027-02-07 | ✅ vigente |
 | [`executive-summary-cloud`](skills/executive-summary-cloud/SKILL.md) | es | conceptual | 2026-11-07 | 2026-11-07 | 2027-11-07 | ✅ vigente |
 | [`inference-security-hardening`](skills/inference-security-hardening/SKILL.md) | en | tooling | 2026-10-22 | 2026-10-22 | 2027-04-22 | ✅ vigente |
+| [`log-papercut`](skills/log-papercut/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`mutation-testing`](skills/mutation-testing/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`opencode`](skills/opencode/SKILL.md) | en | tooling | 2026-12-01 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`project-inception`](skills/project-inception/SKILL.md) | es | conceptual | 2026-11-07 | 2026-12-02 | 2027-12-02 | ✅ vigente |
@@ -61,6 +62,14 @@ Siguen la rama upstream: `git submodule update --remote` (o el PR mensual de Dep
 | Skill | Stack | Upstream | Rama | Commit fijado | Fecha del commit | Licencia | Revisar antes de | Estado |
 |---|---|---|---|---|---|---|---|---|
 | [`security-audit`](external/cloudflare-security-audit/skills/security-audit/SKILL.md) | general | [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) | main | `c1c8a8c` | 2026-09-14 | MIT | 2027-02-07 | ✅ vigente |
+| [`netlify-config`](external/netlify-context-and-tools/skills/netlify-config/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
+| [`netlify-deploy`](external/netlify-context-and-tools/skills/netlify-deploy/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
+| [`netlify-functions`](external/netlify-context-and-tools/skills/netlify-functions/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
+| [`vercel-react-best-practices`](external/vercel-agent-skills/skills/react-best-practices/SKILL.md) | react | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `5a37a63` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
+| [`web-design-guidelines`](external/vercel-agent-skills/skills/web-design-guidelines/SKILL.md) | react | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `5a37a63` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
+| [`supabase`](external/supabase-agent-skills/skills/supabase/SKILL.md) | supabase | [supabase/agent-skills](https://github.com/supabase/agent-skills) | main | `c9be0e9` | 2026-10-02 | MIT | 2027-02-07 | ✅ vigente |
+| [`supabase-postgres-best-practices`](external/supabase-agent-skills/skills/supabase-postgres-best-practices/SKILL.md) | supabase | [supabase/agent-skills](https://github.com/supabase/agent-skills) | main | `c9be0e9` | 2026-10-02 | MIT | 2027-02-07 | ✅ vigente |
+| [`deploy-to-vercel`](external/vercel-agent-skills/skills/deploy-to-vercel/SKILL.md) | vercel | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `5a37a63` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
 
 ## Paquetes de la comunidad (`catalog/community.yaml`)
 
@@ -90,8 +99,8 @@ Registro **solo de metadata**: estas herramientas no se instalan, clonan ni agre
 
 #### Capa 1: Especificación declarativa (siempre compatible, cero dependencias)
 
-- **[`awesome-design-md`](https://github.com/VoltAgent/awesome-design-md)** — `reference` · MIT · commit `2f5d107` · verificado 2026-12-02 · revisar antes de 2027-03-02 (✅ vigente)
-  - **Propósito:** Colección de 84 archivos `DESIGN.md` extraídos de sitios reales: tokens, tipografía, paleta y reglas Do/Don't listos para anclar al agente en la raíz.
+- **[`awesome-design-md`](https://github.com/VoltAgent/awesome-design-md)** — `reference` · MIT · commit `dd50aa8` · verificado 2026-12-02 · revisar antes de 2027-03-02 (✅ vigente)
+  - **Propósito:** Colección de archivos `DESIGN.md` extraídos de sitios reales: tokens, tipografía, paleta y reglas Do/Don't listos para anclar al agente en la raíz.
   - **Instalación bajo demanda:** `any-agent`: No instalar como dependencia: copiar el DESIGN.md elegido al proyecto (o leerlo desde el repo) cuando se fije el design system.
   - **Dependencias:** Ninguna: archivos Markdown.
   - **Cuándo invocarla:** Al iniciar un proyecto o fijar tokens/tipografía/Do-Don't en la raíz (`DESIGN.md`) para anclar al agente sin prompts largos.
@@ -109,7 +118,7 @@ Registro **solo de metadata**: estas herramientas no se instalan, clonan ni agre
 
 #### Capa 2: Auditoría, refactorización y detección determinista (Brownfield / Día a día)
 
-- **[`impeccable`](https://github.com/pbakaus/impeccable)** — `toolkit` · Apache-2.0 · commit `3add552` · verificado 2026-12-02 · revisar antes de 2027-03-02 (✅ vigente)
+- **[`impeccable`](https://github.com/pbakaus/impeccable)** — `toolkit` · Apache-2.0 · commit `773cfb9` · verificado 2026-12-02 · revisar antes de 2027-03-02 (✅ vigente)
   - **Propósito:** CLI + skill de diseño para revisar, refactorizar y pulir UI. Incluye un detector determinista de 62 reglas sin LLM y un hook que escanea cada archivo de UI que el agente edita.
   - **Instalación bajo demanda:** `claude-code`: `npx impeccable install  # instala skill + hook; ejecutar solo cuando el proyecto lo requiera`; `ad-hoc`: `npx impeccable detect <ruta-o-url>  # uso puntual sin instalar el hook`
   - **Dependencias:** Node.js >=18.19 y npx. Chrome o Edge solo para `detect` sobre URL/página renderizada; el escaneo de fuentes no los necesita.
@@ -136,7 +145,7 @@ Registro **solo de metadata**: estas herramientas no se instalan, clonan ni agre
 
 #### Capa 3: Generación y dirección de arte (Greenfield)
 
-- **[`ui-ux-pro-max-skill`](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)** — `engine` · MIT · commit `ec59711` · verificado 2026-12-02 · revisar antes de 2027-03-02 (✅ vigente)
+- **[`ui-ux-pro-max-skill`](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)** — `engine` · MIT · commit `9ef93c0` · verificado 2026-12-02 · revisar antes de 2027-03-02 (✅ vigente)
   - **Propósito:** Motor local BM25 de decisiones UI/UX para 22 frameworks, con 194 reglas de razonamiento por industria, 141 guías UX y anti-patrones; genera design systems completos.
   - **Instalación bajo demanda:** `recommended`: `gh skill install nextlevelbuilder/ui-ux-pro-max-skill .claude/skills/ui-ux-pro-max`; `claude-code`: `/plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill && /plugin install ui-ux-pro-max@ui-ux-pro-max-skill`; `cli`: `npm install -g ui-ux-pro-max-cli && uipro init --ai claude`
   - **Dependencias:** Python 3.x para `scripts/search.py` (solo stdlib, sin red). Node.js/npm solo si se usa la CLI `ui-ux-pro-max-cli`; `gh` o el plugin no lo requieren.

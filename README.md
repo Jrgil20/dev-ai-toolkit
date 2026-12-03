@@ -19,7 +19,11 @@ dev-ai-toolkit/
 ├── README.md · CATALOG.md (generado) · CHANGELOG.md
 ├── install.sh                       # symlinks → ~/.claude/ (o ./.claude con --project)
 ├── verify-pipeline.conf             # pipeline anti-slop dogfooding de este repositorio
-├── scripts/toolkit.py               # validate (spec + fechas + vencidos) · catalog (genera CATALOG.md)
+├── scripts/
+│   ├── toolkit.py                   # validate (spec + fechas + vencidos) · catalog · external
+│   ├── skill_lint.py                # linter de diseño de skills propios
+│   ├── eval_kit.py                  # valida evals y genera hojas de ejecución
+│   └── skill_usage.py               # telemetría local de invocaciones (fuera del repo)
 ├── .github/workflows/skills-health.yml  # valida en PR + issue mensual con lo vencido/atrasado
 ├── .github/dependabot.yml           # PR mensual si un submódulo de external/ tiene cambios
 ├── docs/
@@ -28,6 +32,8 @@ dev-ai-toolkit/
 ├── catalog/
 │   ├── community.yaml               # paquetes de la comunidad: commit, fecha verificada, instalación
 │   └── frontend-anti-slop.yaml      # recursos anti-slop UI: solo metadata, instalación bajo demanda
+├── evals/                           # casos de activación + prompts reales por skill
+├── papercuts/                       # reportes de fricción agrupados por skill
 ├── skills/                          # PROPIOS — se instalan con install.sh
 │   ├── code-review/ · test-strategy/ · commit-and-pr/ · tech-docs/
 │   ├── clean-architecture/ · ddd-patterns/          (+ references/ bajo demanda)
@@ -44,7 +50,8 @@ dev-ai-toolkit/
 │   ├── property-based-testing/      # PBT sobre invariantes: fast-check, Hypothesis, proptest (Capa 3)
 │   ├── mutation-testing/            # mutación incremental + reporte de sobrevivientes (Capa 3)
 │   ├── real-integration-testing/    # cero mocks por defecto, Testcontainers y mock-audit.sh (Capa 4)
-│   └── verification-metrics/        # 4 métricas empíricas: catch-rate.sh y rework-rate.sh
+│   ├── verification-metrics/        # 4 métricas empíricas: catch-rate.sh y rework-rate.sh
+│   └── log-papercut/                 # registra fricción de herramientas (scripts/papercut.sh)
 ├── standalone/                      # PROPIOS autocontenidos — se instalan aparte
 │   └── ai-first-security-auditor/   # auditoría + remediación (scripts/ + references/)
 ├── external/                        # TERCEROS como submódulos git (siguen la rama upstream)
@@ -80,6 +87,22 @@ Marco determinista y adversarial en **4 capas (*cheapest-first*)** para mantener
 bash skills/anti-slop-pipeline/scripts/verify-pipeline.sh
 ```
 
+## Calidad de skills
+
+Cuatro señales deterministas para que un skill no se degrade en silencio. Salvo el circuito local (`run`, manual y opt-in), ninguna llama a un modelo ni usa red: el juicio queda para quien ejecuta la eval.
+
+| Herramienta | Comando | Qué responde |
+|---|---|---|
+| Linter de diseño | `python3 scripts/skill_lint.py [--strict]` | ¿La `description` dispara?, ¿tiene recuperación de errores y límites?, ¿embebe un `.mcp.json`? |
+| Evals | `python3 scripts/eval_kit.py validate --strict` · `sheet <skill>` | ¿Se activa con las frases correctas y no con las adyacentes? ¿Qué prompts reales lo prueban? |
+| Uso local | `python3 scripts/skill_usage.py report` | ¿Qué skills se usan, cuáles nunca y cuáles son candidatos a retiro? |
+| Papercuts | `skills/log-papercut` | ¿Dónde falló una herramienta y qué la arreglaría? |
+
+- El linter aplica solo a skills propios (`skills/`, `standalone/`); no toca `vendor/` ni `external/`. Reglas y criterios manuales en [`docs/skill-design-rules.md`](docs/skill-design-rules.md).
+- Protocolo de evals en [`evals/README.md`](evals/README.md): 5 % golden con mocks, 80 % prompts reales graduados por trayectoria, 15 % juicio del autor, más ablación con y sin skill.
+- La telemetría guarda solo `{fecha, skill, disparo, agente, commit}` en `$XDG_STATE_HOME/dev-ai-toolkit/usage.jsonl`; nunca prompts ni archivos. Hook en [`docs/usage-telemetry.md`](docs/usage-telemetry.md).
+- Los papercuts se versionan en [`papercuts/`](papercuts/README.md), agrupados por skill; el loop de triage está en ese README.
+
 ## Anti-slop de interfaz (frontend/UI, bajo demanda)
 
 Catálogo de recursos externos para UI registrado **solo como metadata**: `install.sh` no los instala, clona ni enlaza. Se activan cuando un proyecto o tarea concreta lo requiere (*Lazy Install*) y **nunca se combinan dos skills generativas de diseño en la misma sesión**; sus reglas estéticas chocan y desperdician contexto.
@@ -114,10 +137,10 @@ metadata:
 pip install pyyaml
 python3 scripts/toolkit.py validate     # errores + vencidos + por vencer
 python3 scripts/toolkit.py catalog      # regenera CATALOG.md
-python3 scripts/toolkit.py external     # ¿submódulos y recursos bajo demanda al día con upstream?
+python3 scripts/toolkit.py external     # ¿los submódulos de external/ están al día con upstream?
 ```
 
-Las copias de `vendor/` registran su origen en `SOURCE.md` (repo, commit, fecha, licencia, `review-by`); los submódulos de `external/` y los paquetes enlazados, en `catalog/community.yaml`. El día 1 de cada mes, GitHub Actions abre un issue `stale-skills` si algo venció o si un recurso externo tiene commits nuevos upstream.
+Las copias de `vendor/` registran su origen en `SOURCE.md` (repo, commit, fecha, licencia, `review-by`); los submódulos de `external/` y los paquetes enlazados, en `catalog/community.yaml`. El día 1 de cada mes, GitHub Actions abre un issue `stale-skills` si algo venció.
 
 ## Skills de la comunidad
 
@@ -134,8 +157,6 @@ Las copias de `vendor/` registran su origen en `SOURCE.md` (repo, commit, fecha,
 | [SpillwaveSolutions/design-doc-mermaid](https://github.com/SpillwaveSolutions/design-doc-mermaid) | Completo en `vendor/` | Diagramas Mermaid y design docs desde código |
 
 Comandos de instalación, commits verificados y candidatos (Supabase, Vercel) en [catalog/community.yaml](catalog/community.yaml).
-
-Los recursos anti-slop de frontend/UI no se incorporan al kit: se registran aparte, sin instalar nada, en [catalog/frontend-anti-slop.yaml](catalog/frontend-anti-slop.yaml) y se resumen en [CATALOG.md](CATALOG.md#recursos-externos-anti-ai-slop-para-frontendui-bajo-demanda).
 
 ## Diseño de ahorro de tokens
 
@@ -186,7 +207,7 @@ git pull --recurse-submodules                # lo propio + la versión de extern
 git submodule update --remote                # traer lo último de Cloudflare (y otros upstream) ya mismo
 ```
 
-Lo normal es lo primero: cada mes Dependabot abre un PR que mueve los submódulos al último commit upstream, lo revisas, lo mergeas y te llega con `git pull --recurse-submodules`. `python3 scripts/toolkit.py external` dice si algún submódulo o recurso externo bajo demanda va atrasado; para el registro lazy solo compara commits, sin clonar.
+Lo normal es lo primero: cada mes Dependabot abre un PR que mueve los submódulos al último commit upstream, lo revisas, lo mergeas y te llega con `git pull --recurse-submodules`. `python3 scripts/toolkit.py external` dice si algún submódulo va atrasado.
 
 Los symlinks apuntan al repo: `git pull` propaga cambios sin reinstalar. Si ya existe un skill con el mismo nombre, se omite con `[WARN]` (nunca se sobreescribe). Verifica con `/skills` y `/agents`. Los skills de `standalone/` se instalan aparte (ver su README).
 
@@ -218,23 +239,25 @@ Sube la carpeta del skill en Configuración → Capacidades. Los subagentes no a
 | "audita la seguridad del servidor de inferencia/VLM" | `inference-security-hardening` |
 | "configura un túnel SSH para la GPU/cámara" | `secure-ssh-tunnels` |
 | "delega esto a Antigravity", "pídele a agy que…" | `agy` (exige modo API key de Gemini) |
-| "audita la UI de este dashboard" | `impeccable` (`audit`) o `hallmark` (`sloplint --render`), en fase 2 |
-| "haz una landing page desde cero" | UNA skill generativa: `ui-ux-pro-max-skill` o `taste-skill` (+ `DESIGN.md` como ancla) |
 | "audita la seguridad de este MVP hecho con IA" | `standalone/ai-first-security-auditor` |
 | "haz una auditoría de seguridad completa de este repo" / "¿este endpoint es explotable?" | `security-audit` (Cloudflare, `external/`) |
 | "la política RLS no deja leer a este tenant" (proyecto con Supabase) | `supabase` (pack `supabase`) |
 | "agrega una función serverless y redirecciones" (proyecto en Netlify) | `netlify-functions`, `netlify-config` (pack `netlify`) |
 | "este componente re-renderiza demasiado" (proyecto React) | `vercel-react-best-practices` (pack `react`) |
+| "esta herramienta no hace lo que dice su ayuda", "esto me hizo perder media hora" | `log-papercut` (reporte en `papercuts/<skill>/`) |
 
 Para forzar un skill en Claude Code: `/code-review`, `/test-strategy`, etc. Para forzar un agente: `@code-reviewer revisa los cambios de auth`.
 
 ## Agregar un skill propio
 
 1. `mkdir skills/<nombre>` y crea `SKILL.md` con `name` (igual a la carpeta), `description` y el bloque `metadata` de arriba.
-2. La `description` decide el auto-disparo: incluye qué hace **y** las frases del usuario que deben activarlo.
+2. La `description` decide el auto-disparo: incluye qué hace **y** las frases del usuario que deben activarlo; declara también cuándo **no** usarlo.
 3. Cuerpo < 100 líneas; lo extenso va a `references/` con instrucción explícita de cuándo leerlo. Datos que caducan (precios, versiones) van en un archivo de referencia con fecha por fila.
-4. `python3 scripts/toolkit.py validate && python3 scripts/toolkit.py catalog`.
-5. `./install.sh` (crea el symlink faltante) y prueba con 2-3 prompts reales.
+4. `python3 scripts/toolkit.py validate`.
+5. `python3 scripts/skill_lint.py --skill <nombre> --strict` (sin avisos).
+6. Copia `evals/_template/` a `evals/<nombre>/`: ≥3 frases que deben activarlo, ≥2 adyacentes que no, y ≥2 prompts reales con resultado esperado. Luego `python3 scripts/eval_kit.py validate --strict`.
+7. `python3 scripts/toolkit.py catalog`.
+8. `./install.sh` (crea el symlink faltante), pruébalo con 2-3 prompts reales y confirma con `python3 scripts/skill_usage.py report`.
 
 ## Convenciones de frontmatter
 
