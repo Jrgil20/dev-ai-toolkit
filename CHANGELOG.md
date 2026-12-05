@@ -2,6 +2,11 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-05 — Guía de puente bidireccional entre agentes (WireGuard + HTTP)
+
+### Agregado
+- `docs/agent-bridge.md`: documentación de arquitectura, ruta rápida, decisiones de seguridad, endpoints/CLI y hallazgos verificados Linux ↔ Windows para el puente bidireccional `agent-bridge` sobre túnel WireGuard `wg0` (`10.10.0.0/30`).
+
 ## 2026-12-03 — Skill `file-organization`
 
 ### Agregado
