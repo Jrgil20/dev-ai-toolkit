@@ -8,7 +8,7 @@ La demo oficial de Proteus Design Suite:
 - **No simula diseños propios** de microcontrolador (solo ejemplos incluidos).
 - Limita la simulación de MCU a una ventana de evaluación.
 
-Conclusión: la demo **no sirve** para armar y entregar una práctica. El instalador completo
+Conclusión: la demo **no sirve** para armar y entregar una práctica. Es una restricción comercial deliberada, no un fallo del programa: no la registres como papercut. El instalador completo
 requiere licencia; el `.rar` que suelen distribuir las cátedras puede estar detrás de Cloudflare,
 por lo que no es una dependencia confiable.
 

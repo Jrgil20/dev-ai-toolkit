@@ -21,7 +21,7 @@ ni de una licencia de Proteus, y que la evidencia sea reproducible: `.hex` + emu
 ## Flujo
 
 1. **Alcance.** Identifica práctica, dispositivo (16F84A o 16F877A), periféricos, rango pedido
-   (p. ej. dado `0..X` con `X = mesón + 2`) y formato de entrega. Si la cátedra exige capturas
+   (p. ej. `0..X` si el enunciado lo define) y formato de entrega. Si la cátedra exige capturas
    de Proteus, confirma si hay una licencia disponible antes de prometerlas.
 2. **Toolchain.** Instala gputils (`gpasm`), SDCC, Python con Pillow y matplotlib, y PICSimLab
    como apoyo. Comandos y rutas en `references/toolchain.md`.
@@ -29,8 +29,9 @@ ni de una licencia de Proteus, y que la evidencia sea reproducible: `.hex` + emu
    (XT, WDT off, PWRTE on, CP off). Verifica que el `.hex` traiga la palabra de configuración.
 4. **C.** Compila con SDCC a `.asm`, ensambla con `gpasm -c` y enlaza con `gplink` usando el
    `.lkr` del dispositivo. **No uses el arranque de SDCC**: su `crt0` para PIC14 no enlaza con
-   gputils y deja el programa en un lazo. Sustitúyelo por un `GOTO main` y fija la configuración
-   (ver `references/toolchain.md`, sección «Arranque mínimo»).
+   gputils y deja el programa en un lazo. Sustitúyelo por un `GOTO main` (exige
+   `main < 0x800`) y fija la configuración. Sin `crt0`, `.data` y `.bss` no se inicializan:
+   asigna toda variable en `main` antes de usarla (ver `references/toolchain.md`, «Arranque mínimo»).
 5. **Verifica ejecutando.** Corre el `.hex` en un emulador PIC14 ciclo a ciclo: puertos, TMR0,
    interrupción externa, LCD HD44780, teclado 4×4 y display de 7 segmentos. Mide tiempos
    (196 ms, 983 ms) y registra estados reales (byte de PORTB, DDRAM del LCD), no supuestos.
@@ -48,13 +49,13 @@ ni de una licencia de Proteus, y que la evidencia sea reproducible: `.hex` + emu
 |---|---|---|
 | `Include file "p16f84a.inc" not found` | `gpasm` no resuelve su carpeta `header` si la ruta tiene espacios | Pasa `-I "<GPUTILS>/header"` o define `GPUTILS_HEADER_PATH` |
 | `error: Linker script not specified` | SDCC no pasa el `.lkr` a gplink | Enlaza a mano con `-s <GPUTILS>/lkr/<dev>_g.lkr` |
-| El `.hex` de C no arranca o se cuelga | `crt0`/`cinit` de SDCC-pic14 incompatible con gputils | `GOTO main` en la palabra 0 y configuración explícita |
+| El `.hex` de C no arranca o se cuelga | `crt0`/`cinit` de SDCC-pic14 incompatible con gputils | `GOTO main` en la palabra 0, `main < 0x800` y configuración explícita; inicializa `.data`/`.bss` en `main` |
 | El programa se cuelga al «limpiar RAM» | `CLRF INDF` recorre los espejos de FSR/STATUS y pisa registros | No limpies RAM por indirecto; inicializa variables en C |
 | En Proteus arranca en RC o se resetea | `.hex` sin palabra de configuración (WDT y LVP activos) | Fija `0x3FF1` (16F84A) o `0x3F71` (16F877A) |
 | RB3 no funciona como fila del teclado | LVP habilitado en el 16F877A | Deshabilita LVP en la configuración |
 | El LCD no muestra nada | Faltó espera >15 ms tras el encendido o el pulso de EN | Espera inicial y secuencia `0x38, 0x0C, 0x06, 0x01` |
-| Una pulsación conmuta varias veces | Rebote dentro de la ISR | Limpia `INTF` al entrar y antes de `RETFIE`, o declara el antirrebote |
-| El temporizador pierde un desborde | `TMR0 = 0` antes de limpiar `T0IF` | Limpia `T0IF` primero |
+| Una pulsación conmuta varias veces | Rebote mecánico | Limpiar `INTF` no filtra el rebote por sí solo: espera el rebote y limpia `INTF` antes de `RETFIE`, o mejor setea un flag en la ISR y temporiza fuera (40 ms bloqueando la ISR es un antipatrón: decláralo) |
+| El temporizador pierde un desborde | `TMR0 = 0` antes de limpiar `T0IF` | Limpia `T0IF` primero; 65.536 ms supone prescaler 1:256 (sin prescaler: 256 µs) |
 | LED y zumbador en un solo pin | 25 mA por pin; un zumbador activo consume 15–30 mA | Transistor (2N2222) o pines separados |
 
 ## Recuperación de errores

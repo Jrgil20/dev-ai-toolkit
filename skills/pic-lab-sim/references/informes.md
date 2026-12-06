@@ -50,8 +50,8 @@ Al final: **Conclusiones** (atadas a los objetivos) y **Referencias** (libro, da
 | RB7 | LED + zumbador en un pin | 25 mA por pin; zumbador activo 15–30 mA → transistor o pines separados |
 | Memoria | «≈1.2 K palabras» a ojo | Leer el `.map` de gplink (`Program Memory Usage`) y citar la cifra real |
 | I2C | «de 11 a 2 pines» | Del PIC salen **10** pines (D0–D7 + RS + EN; RW a GND) → 2 |
-| Nombres en LCD | «JESÚS» en pantalla | El HD44780 es ASCII: muestra `JESUS`; aclarar la tilde en el texto |
-| Dado | 1..6 | Si el enunciado pide `0..X`, implementar `0..X` (X = mesón + 2) y decirlo |
+| Nombres en LCD | Nombre con tilde en pantalla | El HD44780 es ASCII: muestra el nombre sin tilde; aclararlo en el texto |
+| Rango | 1..6 por costumbre | Si el enunciado define `0..X`, implementar ese rango y decirlo |
 
 ## Checklist antes de entregar
 
