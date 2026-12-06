@@ -1,0 +1,21 @@
+# Disparadores de evals/pic-lab-sim/triggers.yaml.
+# Redactados contra la description real de skills/pic-lab-sim/SKILL.md:
+# simulación de prácticas PIC con gputils/SDCC/emulador y armado del informe.
+
+must_trigger:
+  - "tengo que armar la práctica 7 del PIC16F877A con LCD y teclado, pero no tengo Proteus instalado"
+  - "compilá este .c para el PIC16F84A y verificá que la interrupción RB0/INT funciona"
+  - "necesito capturas del display de 7 segmentos y del LCD para el informe de laboratorio"
+  - "el hex del temporizador no arranca en Proteus, revisá la configuración del PIC"
+
+must_not_trigger:
+  - "diseñá la placa del circuito impreso para el PIC16F877A"
+  - "configurá el ADC del ESP32 para leer un sensor de temperatura"
+  - "revisá este diff de React y decime si hay bugs"
+
+notes: >-
+  Los casos positivos combinan compilación, verificación sin hardware y armado de
+  informe con capturas, que es el alcance del skill. Los negativos piden PCB
+  (fuera de alcance), otro microcontrolador (ESP32) o revisión de código de otra
+  tecnología. «Proteus no instalado» debe activar el skill porque implica el
+  flujo alternativo con emulador y la guía de montaje.

@@ -2,6 +2,18 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-06 — Skill `pic-lab-sim`
+
+### Agregado
+- `skills/pic-lab-sim/SKILL.md`: flujo para simular prácticas PIC16F84A/16F877A con gputils, SDCC y un emulador PIC14; verificación del firmware por ejecución, generación de diagramas y capturas, y cierre del informe de laboratorio con una hoja por montaje. Incluye tabla de errores conocidos y recuperación.
+- `skills/pic-lab-sim/references/toolchain.md`: versiones y comandos verificados, arranque mínimo (`GOTO main`) para evitar el `crt0` roto de SDCC-pic14, palabras de configuración `0x3FF1`/`0x3F71` y checklist del `.hex`.
+- `skills/pic-lab-sim/references/proteus.md`: límites de la demo (no guarda ni simula diseños propios), compatibilidad de los `.hex` con ISIS, componentes y fallos típicos (LVP, LCD, teclado, ánodo común).
+- `skills/pic-lab-sim/references/informes.md`: plantilla de laboratorio, reglas de maquetación (incluido el `<img>` sin `>` que rompe el tamaño de las figuras) y checklist de errores técnicos detectados en una entrega real.
+- `evals/pic-lab-sim/triggers.yaml` y `prompts.md`: 4 disparadores, 3 no-disparadores y 3 prompts de trayectoria.
+- `papercuts/pic-lab-sim/`: 2 reportes de fricción real de tooling (arranque de SDCC y headers de gpasm con espacios).
+- Revisión técnica: `GOTO` acotado a 11 bits (`main < 0x800`), advertencia de `.data`/`.bss` sin `crt0`, prescaler 1:256 explícito y receta de antirrebote corregida (flag en ISR + temporización fuera); referencias generalizadas con rutas Linux/macOS.
+- `CATALOG.md`: entrada generada.
+
 ## 2026-12-03 — Skill `file-organization`
 
 ### Agregado
