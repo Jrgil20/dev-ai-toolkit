@@ -5,7 +5,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). F
 ## 2026-12-05 — Guía de puente bidireccional entre agentes (WireGuard + HTTP)
 
 ### Agregado
-- `docs/agent-bridge.md`: documentación de arquitectura, ruta rápida, decisiones de seguridad, endpoints/CLI y hallazgos verificados Linux ↔ Windows para el puente bidireccional `agent-bridge` sobre túnel WireGuard `wg0` (`10.10.0.0/30`).
+- `docs/agent-bridge.md`: documentación completa de `agent-bridge` v0.2 sobre WireGuard `wg0` (`10.10.0.0/30`), incluyendo persistencia SQLite WAL, logs NDJSON rotativos, rate limiting por peer, streaming NDJSON chunked (`/tasks/<id>/events?since=`), cancelación de tareas, permisos headless por tarea (`--settings`), shim MCP stdio (`bridge_mcp.py`), sincronización con repositorio Git bare + hook `post-receive`, persistencia (`systemd --user` + linger / Task Scheduler) y hallazgos verificados Linux ↔ Windows.
 
 ## 2026-12-03 — Skill `file-organization`
 
