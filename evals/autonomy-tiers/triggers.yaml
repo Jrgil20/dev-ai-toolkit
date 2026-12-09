@@ -1,0 +1,11 @@
+must_trigger:
+  - "¿qué tier necesita esta tarea antes de ejecutarla?"
+  - "clasifica este cambio por riesgo y dime qué revisión le toca"
+  - "¿qué modelo y cuánta cuota debería usar en este proyecto?"
+  - "convierte este rechazo de revisión en un gate automático"
+must_not_trigger:
+  - "revisa este diff y dime qué está mal"
+  - "¿dónde despliego esta app y cuánto cuesta al mes?"
+  - "corre los tests y resume los fallos"
+  - "hazme el diagrama de secuencia de este flujo"
+notes: "Frases reales del flujo de autonomía. Adyacentes: code-review, deployment-cost-expert, test-runner y design-doc-mermaid no deben activar este skill."
