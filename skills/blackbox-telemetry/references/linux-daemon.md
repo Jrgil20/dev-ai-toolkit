@@ -4,7 +4,7 @@ Leer solo cuando haga falta el fallback HTTP, operar el servicio o actualizar el
 
 ## Instalación aplicada (Pop!_OS 24.04, usuario)
 
-- Binario: `~/.local/bin/blackboxd` (release, 2.8 MB, sha256 `6a76cc7dcb707fca9a88b985af07478d4c9d5206fb63b147c5ed05e6864cda42`, compilado del commit `3f04f14` de `Jrgil20/blackbox:fix/blackboxd-anomalies`, PR #1).
+- Binario: `~/.local/bin/blackboxd` v0.2.0 (release, 2.8 MB, sha256 `471590699b19196e9100ff926544e55c80c38c682de8fcbff19cc5e72c3f1daa`, compilado limpio de `GdCastellano/blackbox` `main` `a387a0a`, tag `v0.2.0`, 15 tests OK).
 - Servicio systemd de usuario: `~/.config/systemd/user/blackboxd.service` (`active`/`enabled`, `WantedBy=default.target`; el usuario tiene `Linger=yes`, así que arranca sin login).
 - DB: `~/.local/share/blackbox/blackboxd.db` (SQLite WAL, `synchronous=FULL`).
 - MCP: `http://127.0.0.1:47821/mcp` (bind exclusivo a loopback).
@@ -45,7 +45,7 @@ Límites del parser HTTP: headers ≤ 16 KiB (431), pedido total ≤ 1 MiB (413)
 | `get_anomalies` | `limit` 1–200 (default 20) | `{host, anomalies[]}` |
 
 Campos de muestra: `ts` (ms), `cpuPct`, `ramPct`, `ramUsedMb`, `ramTotalMb`, `load1`, `diskReadMbS`, `diskWriteMbS`.
-Anomalías: `ram_pressure` si `ramPct ≥ 90`, `cpu_spike` si `cpuPct ≥ 90`; `warning` 90–94.9, `critical` ≥ 95; una fila por segundo sobre el umbral.
+Anomalías: `ram_pressure` si `ramPct ≥ 90`, `cpu_spike` si `cpuPct ≥ 90`; `warning` 90–94.9, `critical` ≥ 95; una fila por segundo sobre el umbral. Desde v0.2.0 existe además `crypto_mining`: severidad `critical`, `value` 1.0, `threshold` 0.0; escaneo heurístico de `/proc` cada 5 s (cooldown 60 s por `pid+nombre`) que matchea binarios de mineros conocidos (`xmrig`, `cpuminer`, `minerd`, etc.), URLs `stratum://`, hosts de pools conocidos y flags como `--randomx`, `--stratum`, `--donate-level` o `--algo`/`--coin` con `-o`/`--url`/`--pool`; el `message` es `Crypto miner detected: pid … (nombre) matched <motivo>`. Puede dar falsos positivos; verificar con `ps -fp <pid>`.
 
 ## Fallback HTTP (sin MCP en la sesión)
 
@@ -76,9 +76,10 @@ curl -fsS -X POST http://127.0.0.1:47821/mcp -H 'Content-Type: application/json'
 
 - `BLACKBOX_DB`: ruta de la DB (la unidad la fija en `~/.local/share/blackbox/blackboxd.db`).
 - `BLACKBOX_MCP_PORT`: puerto loopback (default 47821).
-- `BLACKBOX_HUB_URL` + `BLACKBOX_HUB_TOKEN`: opcionales para push a un Fleet Hub propio; sin token o con CR/LF no hace push. Push de heartbeat cada 10 ticks y un POST por cada anomalía (1/s mientras dura el pico) — no configurar contra un hub sin tenerlo en cuenta.
+- `BLACKBOX_HUB_URL` + `BLACKBOX_HUB_TOKEN`: opcionales para push a un Fleet Hub propio; sin token o con CR/LF no hace push. Push de heartbeat cada 10 ticks y un POST por cada anomalía (1/s mientras dura un pico de CPU/RAM; las de `crypto_mining` solo cuando pasa el cooldown de 60 s) — no configurar contra un hub sin tenerlo en cuenta.
 - Retención: muestras 24 h; anomalías 7 días (prune cada 300 ticks, `samples` y `anomalies` por separado).
 - Muestreo: 1 Hz con `Instant` (sin drift); cada muestra se inserta con `synchronous=FULL`.
+- Detección de criptominería: escaneo de `/proc` cada 5 ticks (aprox. 5 s), cooldown en memoria por `(pid, nombre)` de 60 s; el binario no persiste PIDs ni cmdlines en las muestras, solo el `message` de la anomalía `crypto_mining`.
 
 Ver la DB en solo lectura si hace falta (no escribir a mano):
 
@@ -107,7 +108,8 @@ La configuración MCP vive en cada cliente, no dentro de este skill.
 
 ## Actualización y procedencia
 
-- Procedencia: fork `Jrgil20/blackbox`, rama `fix/blackboxd-anomalies` (commit `3f04f14`, PR #1 abierto contra `GdCastellano/blackbox:main`). El `main` upstream no compila en `parse_meminfo` (E0689) y borra todas las anomalías cada 5 min; no usarlo sin el fix.
-- Recompilar desde una copia limpia: `cd blackboxd && cargo test --release && cargo build --release`; esperado 8 tests OK y binario release. Instalar con `install -Dm755 target/release/blackboxd ~/.local/bin/blackboxd` y `systemctl --user restart blackboxd.service`.
-- Cuando el PR #1 se mergee y/o se publique un release Linux, actualizar la rama/asset upstream y recalcular el sha256; ajustar `updated` de este skill.
-- El hub (`hub/`, PR #2 de `Jrgil20`) es opcional y se despliega aparte en Cloudflare Workers + D1; no es requerido para el MCP local.
+- Estado upstream (2026-12-20): PR #2 (`fix/hub-validation-pwa`) mergeado; PR #1 (`fix/blackboxd-anomalies`) cerrado e integrado manualmente a `main` en `a062727`/`f370793` conservando la cadencia `next_tick` y la retención de anomalías de 7 días. Release `v0.2.0` publicada (tag `v0.2.0` → `09fc3e3`; `main` `a387a0a` hace el bump a 0.2.0) solo con asset Windows `BlackBox_0.2.0_x64-setup.exe`; no hay binario Linux publicado, así que se compila de fuente.
+- Fork `Jrgil20/blackbox`: `main` y tags (`v0.1.0`, `v0.2.0`) sincronizados con upstream; las ramas de los PR (`fix/blackboxd-anomalies` `3f04f14`, `fix/hub-validation-pwa` `cd8dc95`) quedan como histórico.
+- Recompilar desde una copia limpia de `main` (`a387a0a`): `cd blackboxd && cargo test --release && cargo build --release`; esperado 15 tests OK y binario release v0.2.0. Instalar con `install -Dm755 target/release/blackboxd ~/.local/bin/blackboxd` y `systemctl --user restart blackboxd.service`. Verificar log `blackboxd v0.2.0` y repetir `/health`/`tools/list`.
+- Cuando se publique un release Linux, actualizar asset/origen y recalcular el sha256; ajustar `updated` de este skill.
+- El hub (`hub/`, PR #2 mergeado) es opcional y se despliega aparte en Cloudflare Workers + D1; no es requerido para el MCP local.

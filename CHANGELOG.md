@@ -1,5 +1,14 @@
 # Changelog
 
+Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
+
+## 2026-12-20 — `blackbox-telemetry` actualizado a blackboxd v0.2.0
+
+### Cambiado
+- `skills/blackbox-telemetry/SKILL.md`: documenta la anomalía `crypto_mining` (severidad `critical`, escaneo heurístico de `/proc` cada ~5 s, cooldown de 60 s por PID+nombre, `message` con PID/nombre/motivo) y precisa que la atribución general por proceso sigue sin existir; `updated`/`review-by` renovados.
+- `skills/blackbox-telemetry/references/linux-daemon.md`: procedencia actualizada al `main` upstream `a387a0a` / v0.2.0 (PR #1 integrado, PR #2 mergeado, fork con tags `v0.1.0`/`v0.2.0` sincronizados), nuevo sha256 del binario y instrucciones de recompilación con 15 tests; nota de que el release v0.2.0 solo trae instalador Windows.
+- `evals/blackbox-telemetry/`: nuevo disparador y prompt 4 para alertas de criptominería; prompt 2 actualizado.
+
 ## 2026-12-19 — Skill `blackbox-telemetry`
 
 ### Agregado
@@ -7,8 +16,6 @@
 - `skills/blackbox-telemetry/references/linux-daemon.md`: endpoints, fallback `curl`, operación del systemd de usuario, esquema de la DB SQLite, registro MCP en clientes, procedencia del binario y actualización.
 - `evals/blackbox-telemetry/triggers.yaml` y `prompts.md`: 5 disparadores, 3 no-disparadores y 3 prompts de resultado (incluye el caso de daemon caído).
 - `CATALOG.md`: entrada generada.
-
-Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
 ## 2026-12-06 — Skill `pic-lab-sim`
 

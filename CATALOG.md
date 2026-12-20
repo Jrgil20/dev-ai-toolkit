@@ -1,6 +1,6 @@
 # Catálogo de dev-ai-toolkit
 
-> Generado por `python3 scripts/toolkit.py catalog` el **2026-12-19**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `.gitmodules` y el historial git.
+> Generado por `python3 scripts/toolkit.py catalog` el **2026-12-20**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `.gitmodules` y el historial git.
 >
 > **Estado**: ✅ vigente · ⚠️ vence en ≤30 días · ⛔ vencido (revisar/actualizar) · 🚧 incompleto · 🗄️ obsoleto. Ventanas de revisión: conceptual 12 meses, tooling 6, pricing 3, vendor/comunidad 3.
 
@@ -15,7 +15,7 @@
 | [`anti-slop-pipeline`](skills/anti-slop-pipeline/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`architecture-fitness-functions`](skills/architecture-fitness-functions/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`autonomy-tiers`](skills/autonomy-tiers/SKILL.md) | es | tooling | 2026-12-09 | 2026-12-09 | 2027-06-09 | ✅ vigente |
-| [`blackbox-telemetry`](skills/blackbox-telemetry/SKILL.md) | es | tooling | 2026-12-19 | 2026-12-19 | 2027-06-19 | ✅ vigente |
+| [`blackbox-telemetry`](skills/blackbox-telemetry/SKILL.md) | es | tooling | 2026-12-19 | 2026-12-20 | 2027-06-20 | ✅ vigente |
 | [`clean-architecture`](skills/clean-architecture/SKILL.md) | es | conceptual | 2026-07-01 | 2026-07-01 | 2027-07-01 | ✅ vigente |
 | [`code-review`](skills/code-review/SKILL.md) | es | conceptual | 2026-07-01 | 2026-07-01 | 2027-07-01 | ✅ vigente |
 | [`commit-and-pr`](skills/commit-and-pr/SKILL.md) | es | conceptual | 2026-07-01 | 2026-07-01 | 2027-07-01 | ✅ vigente |
