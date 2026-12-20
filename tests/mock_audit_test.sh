@@ -125,5 +125,34 @@ check "archivo inexistente: sale 2" test "$CODE" -eq 2
 run_audit "$FIX" --max-mocks abc tests/OrderIT.java
 check "--max-mocks inválido: sale 2" test "$CODE" -eq 2
 
+# --- 7. Crate Rust: poda target/ y audita tests inline #[cfg(test)] en src/main.rs
+CRATE="$WORK/rust-crate"
+mkdir -p "$CRATE/src" "$CRATE/target/release/build/foo"
+cat > "$CRATE/target/release/build/foo/private_test.rs" <<'EOF'
+#[test]
+fn private() {
+    expect(1);
+    assert_eq!(1, 1);
+}
+EOF
+cat > "$CRATE/src/main.rs" <<'EOF'
+fn main() {}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn t() {
+        assert_eq!(1, 1);
+    }
+}
+EOF
+OUT="$(cd "$WORK" && bash "$SCRIPT" rust-crate 2>"$WORK/stderr")"
+CODE=$?
+ERR="$(cat "$WORK/stderr")"
+check "rust: sale 0" test "$CODE" -eq 0
+check "rust: ignora target/private_test.rs" lacks "$OUT" "private_test.rs"
+check "rust: audita src/main.rs con 0 mocks y aserciones" contains "$OUT" '| `rust-crate/src/main.rs` | 0 | 1 | no | OK |'
+check "rust: solo audita un archivo" contains "$OUT" "Resumen: 1 archivo(s) auditados"
+
 echo "mock_audit_test: $passed passed, $failed failed"
 (( failed == 0 ))
