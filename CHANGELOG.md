@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-19 — Skill `blackbox-telemetry`
+
+### Agregado
+- `skills/blackbox-telemetry/SKILL.md`: flujo read-only para consultar la telemetría local de `blackboxd` (CPU, RAM, `load1`, disco a 1 Hz) por MCP o HTTP, interpretar anomalías y declarar límites del daemon Linux; recuperación ante servicio caído o MCP ausente.
+- `skills/blackbox-telemetry/references/linux-daemon.md`: endpoints, fallback `curl`, operación del systemd de usuario, esquema de la DB SQLite, registro MCP en clientes, procedencia del binario y actualización.
+- `evals/blackbox-telemetry/triggers.yaml` y `prompts.md`: 5 disparadores, 3 no-disparadores y 3 prompts de resultado (incluye el caso de daemon caído).
+- `CATALOG.md`: entrada generada.
+
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
 ## 2026-12-06 — Skill `pic-lab-sim`

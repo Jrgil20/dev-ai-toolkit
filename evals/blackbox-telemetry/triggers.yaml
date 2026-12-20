@@ -1,0 +1,19 @@
+# Disparadores de evals/blackbox-telemetry/triggers.yaml.
+# Redactados contra la description real de skills/blackbox-telemetry/SKILL.md:
+# telemetría local de esta máquina/VPS con BlackBox/blackboxd (CPU, RAM, load,
+# disco a 1 Hz), histórico reciente, anomalías, salud del vuelo y MCP blackbox.
+must_trigger:
+  - "¿cómo estuvo la CPU y la RAM en los últimos 10 minutos según blackbox?"
+  - "consulta las anomalías que registró blackboxd hoy"
+  - "dame el histórico de consumo de esta máquina con el MCP blackbox"
+  - "¿qué pasó en el VPS hace un rato? mirá la telemetría de blackboxd"
+  - "chequea la salud del vuelo y las muestras recientes de blackbox"
+must_not_trigger:
+  - "mira la temperatura y los ventiladores de la laptop"
+  - "decime qué proceso está consumiendo más CPU ahora mismo"
+  - "revisa los logs del servicio en journalctl"
+notes: >-
+  Los positivos piden histórico/telemetría de blackboxd por MCP o servicio local.
+  Los negativos piden sensores térmicos, culpable por proceso o logs: capacidades
+  que el daemon Linux de BlackBox no expone (son de la app Windows o de otras
+  herramientas del sistema).

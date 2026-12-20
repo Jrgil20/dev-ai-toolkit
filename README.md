@@ -39,6 +39,7 @@ dev-ai-toolkit/
 │   ├── clean-architecture/ · ddd-patterns/          (+ references/ bajo demanda)
 │   ├── ai-usage-report/                              (+ references/examples-and-checklist.md)
 │   ├── adb-device-testing/           # probar y medir una app web en un Android por USB (scripts/ + references/ + assets/)
+│   ├── blackbox-telemetry/           # telemetría local de blackboxd (CPU/RAM/load/disco a 1 Hz) por MCP o HTTP (references/)
 │   ├── inference-security-hardening/ · secure-ssh-tunnels/
 │   ├── agy/                          # delegar a Antigravity CLI en modo API key (scripts/agy-run.sh)
 │   ├── project-inception/           # 🚧 falta references/templates.md
