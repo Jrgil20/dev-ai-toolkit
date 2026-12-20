@@ -2,6 +2,11 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-20 — Papercuts de `agy`
+
+### Agregado
+- `papercuts/agy/`: 2 reportes de fricción reproducibles en estado `open` (IDs de modelo obsoletos en `skills/agy/SKILL.md` frente a `agy models`, y salida 65 de `agy-run.sh` en `--mode plan` headless ante comandos shell de solo lectura sin regla `command(...)` ni restricción explícita).
+
 ## 2026-12-06 — Skill `pic-lab-sim`
 
 ### Agregado
