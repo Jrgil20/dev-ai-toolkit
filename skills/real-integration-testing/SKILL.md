@@ -3,8 +3,8 @@ name: real-integration-testing
 description: "Pruebas de integración reales contra infraestructura efímera (Testcontainers, Docker local), fakes estrictos con contract tests compartidos y validación de contratos API (OpenAPI oasdiff, Pact) bajo la política cero mocks por defecto para combatir el AI slop. Usar cuando el usuario escriba tests de repositorios/DB/colas, detecte sobre-mockeo generado por IA, o implemente la capa 4 del pipeline de verificación."
 metadata:
   added: "2026-12-02"
-  updated: "2026-12-02"
-  review-by: "2027-06-02"
+  updated: "2026-12-20"
+  review-by: "2027-06-20"
   volatility: "tooling"
   status: "active"
   lang: "es"

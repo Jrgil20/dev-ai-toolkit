@@ -32,6 +32,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). F
 - `evals/blackbox-telemetry/triggers.yaml` y `prompts.md`: 5 disparadores, 3 no-disparadores y 3 prompts de resultado (incluye el caso de daemon caído).
 - `CATALOG.md`: entrada generada.
 
+## 2026-12-20 — `mock-audit.sh` para crates Rust
+
+### Corregido
+- `skills/real-integration-testing/scripts/mock-audit.sh`: poda directorios de control de versiones y artefactos de compilación (`.git`, `node_modules`, `target`, `.venv`, `venv`, `dist`, `build`, `.next`, `.tox`, `__pycache__`), detecta tests inline `#[cfg(test)]` / `#[test]` en archivos `.rs` y contabiliza las macros `assert!` y `matches!`.
+- `tests/mock_audit_test.sh`: prueba de regresión con crate Rust que verifica la exclusión de `target/` y la auditoría de `src/main.rs`.
+- `CATALOG.md`: actualizado con las fechas vigentes de `real-integration-testing`.
+
 ## 2026-12-08 — Gate de confirmación antes de ejecutar
 
 ### Agregado

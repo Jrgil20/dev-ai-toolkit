@@ -32,7 +32,7 @@
 | [`project-inception`](skills\project-inception/SKILL.md) | es | conceptual | 2026-11-07 | 2026-12-02 | 2027-12-02 | ✅ vigente |
 | [`property-based-testing`](skills\property-based-testing/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`qlora-fine-tuning-guardrails`](skills\qlora-fine-tuning-guardrails/SKILL.md) | en | tooling | 2026-11-12 | 2026-11-12 | 2027-05-12 | ✅ vigente |
-| [`real-integration-testing`](skills\real-integration-testing/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
+| [`real-integration-testing`](skills\real-integration-testing/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-20 | 2027-06-20 | ✅ vigente |
 | [`secure-ssh-tunnels`](skills\secure-ssh-tunnels/SKILL.md) | en | tooling | 2026-10-22 | 2026-10-22 | 2027-04-22 | ✅ vigente |
 | [`tech-docs`](skills\tech-docs/SKILL.md) | es | conceptual | 2026-07-01 | 2026-07-01 | 2027-07-01 | ✅ vigente |
 | [`test-strategy`](skills\test-strategy/SKILL.md) | es | conceptual | 2026-07-01 | 2026-12-02 | 2027-12-02 | ✅ vigente |

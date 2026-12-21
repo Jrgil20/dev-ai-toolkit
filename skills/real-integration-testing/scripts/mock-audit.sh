@@ -71,6 +71,9 @@ is_test_file() {
   [[ "$lower_base" == *"_test."* || "$lower_base" == "test_"* ]] && return 0
   [[ "$base" == *Test.java || "$base" == *Tests.java || "$base" == *IT.java ]] && return 0
   [[ "$base" == *Test.kt || "$base" == *Spec.kt || "$base" == *Tests.cs || "$base" == *Test.cs ]] && return 0
+  if [[ "$lower_base" == *".rs" && -f "$f" ]] && grep -qE '#\[(cfg\(test\)|test)\]' "$f"; then
+    return 0
+  fi
   return 1
 }
 
@@ -83,7 +86,7 @@ if (( ${#INPUTS[@]} > 0 )); then
       while IFS= read -r f; do
         [[ -n "$f" && -f "$f" ]] || continue
         is_test_file "$f" && FILES+=("$f")
-      done < <(find "$p" -type f | LC_ALL=C sort)
+      done < <(find "$p" \( -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv -o -name dist -o -name build -o -name .next -o -name .tox -o -name __pycache__ \) -prune \) -o \( -type f -print \) | LC_ALL=C sort)
     else
       echo "Error: no existe la ruta '$p'." >&2
       exit 2
@@ -120,7 +123,7 @@ if (( ${#FILES[@]} == 0 )); then
 fi
 
 MOCK_RE='jest\.mock\(|vi\.mock\(|jest\.fn\(|vi\.fn\(|jest\.spyOn\(|vi\.spyOn\(|sinon\.stub\(|sinon\.mock\(|mockResolvedValue|mockReturnValue|mock\.patch|@patch\(|MagicMock\(|AsyncMock\(|\bMock\(|mocker\.patch|Mockito\.mock\(|@Mock\b|@MockBean\b|@MockitoBean\b|mockk\(|new Mock<|Substitute\.For<|gomock\.NewController'
-ASSERT_RE='\bexpect\(|\bassertThat\(|\bassert_eq!|\bassert_ne!|\bprop_assert|\bAssert\.|\brequire\.[A-Z]|\bassert\.[A-Z]|\bassert[A-Z][A-Za-z0-9_]*\(|\bassert[[:space:]]'
+ASSERT_RE='\bexpect\(|\bassertThat\(|\bassert_eq!|\bassert_ne!|\bassert!|\bmatches!|\bprop_assert|\bAssert\.|\brequire\.[A-Z]|\bassert\.[A-Z]|\bassert[A-Z][A-Za-z0-9_]*\(|\bassert[[:space:]]'
 
 printf '| Archivo | Mocks | Aserciones | Testcontainers | Estado |\n'
 printf '|---|---:|---:|---|---|\n'
