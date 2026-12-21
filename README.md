@@ -11,6 +11,7 @@ Base personal de **skills** (portables) y **subagentes** (adaptadores por herram
 3. **Determinismo.** Cada skill define proceso paso a paso, criterios de decisión en orden fijo y plantillas de salida exactas.
 4. **Todo tiene fecha.** Cada skill registra cuándo entró, cuándo cambió y hasta cuándo es confiable (`review-by`). Lo vencido se detecta automáticamente. Ver [docs/maintenance.md](docs/maintenance.md).
 5. **Terceros con trazabilidad.** Lo de la comunidad entra de tres formas: como **submódulo git** que sigue al upstream (`external/`), como copia fijada a un commit (`vendor/`, solo si la licencia lo permite) o como simple enlace en el catálogo. Todo con su fecha de verificación.
+6. **Confirmación antes de ejecutar.** Una ambigüedad que cambia arquitectura, alcance, costo o resultado se resuelve con una pregunta, no con una suposición ejecutada. Contrato portable en [`docs/confirmation-gate.md`](docs/confirmation-gate.md).
 
 ## Estructura
 

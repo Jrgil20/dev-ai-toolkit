@@ -2,6 +2,21 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-08 — Gate de confirmación antes de ejecutar
+
+### Agregado
+- `docs/confirmation-gate.md`: contrato portable para detener la ejecución cuando una ambigüedad
+  cambia arquitectura, alcance, costo o entregables; exige declarar fuente de verdad, supuestos y
+  verificación antes de construir, correr o enviar. Incluye primer turno solo lectura y confirmación
+  explícita de arquitectura.
+- `AGENTS.md`: regla que obliga a aplicar el gate en este repositorio.
+- `README.md`: principio de filosofía y enlace al contrato.
+
+### Contexto
+- Cierre del fallo del Taller 2 de Simio: se construyó y envió una entrega con la arquitectura
+  equivocada (cinco estaciones dedicadas en lugar de un solo `Server` con capacidad total `N`) por
+  no confirmar la interpretación de la fuente antes de ejecutar.
+
 ## 2026-12-06 — Skill `pic-lab-sim`
 
 ### Agregado

@@ -28,6 +28,13 @@ Estructura y filosofía: `README.md`. Política de fechas y mantenimiento: `docs
 - Commits en Conventional Commits; ramas `feat/…`, `fix/…`, `docs/…` con PR a `main`.
 - Sin secretos, credenciales ni rutas personales en el repo.
 
+## Gate de confirmación antes de ejecutar
+
+Antes de ejecutar una tarea ambigua, costosa o con entregables, aplicar
+[`docs/confirmation-gate.md`](docs/confirmation-gate.md). Regla corta: si una ambigüedad cambia
+arquitectura, alcance, costo o resultado, se pregunta y se espera; no se construye, corre ni envía
+nada derivado de una suposición.
+
 ## Verificación antes de dar algo por terminado
 
 ```bash
