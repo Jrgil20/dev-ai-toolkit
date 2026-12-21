@@ -2,6 +2,11 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-20 — Papercut de feedback en OpenCode con DeepSeek
+
+### Agregado
+- `papercuts/opencode/2026-12-20-205048-opencode-tui-con-deepseek-queda-minutos-sin-feedback-durante.md`: reporte de fricción real (estado `open`, sin fix aplicado) sobre silencios de varios minutos en el TUI de OpenCode con `opencode-go/deepseek-v4.1-flash` (variante `max`) durante tools síncronos largos; evidencia de dos sesiones del 2026-12-20 (hasta 601.3 s en una tool y 18 de 350 mensajes del asistente con texto visible).
+
 ## 2026-12-20 — Skill `cli-anything` y entrada CLI-Anything en el catálogo
 
 ### Agregado
