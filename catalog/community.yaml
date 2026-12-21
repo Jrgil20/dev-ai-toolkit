@@ -108,6 +108,37 @@ entries:
       Licencia share-alike (CC-BY-SA-4.0): no se vendoriza para no arrastrar esa
       licencia a adaptaciones dentro de este repo. Solo enlace.
 
+  - id: hkuds-cli-anything
+    repo: HKUDS/CLI-Anything
+    kind: plugin-marketplace
+    license: Apache-2.0
+    upstream-commit: "34f5195"
+    upstream-commit-date: "2026-09-22"
+    upstream-version: "0.4.1"
+    verified: "2026-12-20"
+    review-by: "2027-03-20"
+    vendored: []
+    recommended:
+      - name: cli-anything-hub
+        why: Gestor de paquetes (cli-hub) para buscar, instalar y ejecutar CLIs agent-native ya construidos con salida --json.
+      - name: cli-hub-meta-skill
+        why: Meta-skill portable para que agentes compatibles descubran e instalen CLIs desde CLI-Hub bajo demanda.
+      - name: cli-anything (plugin)
+        why: Generador en 7 fases (Analyze→Publish) que construye un CLI Click con REPL, --json y tests a partir del código fuente de una app o repo.
+    install:
+      pip: "pip install cli-anything-hub  # o pipx install cli-anything-hub"
+      claude-code: "/plugin marketplace add HKUDS/CLI-Anything && /plugin install cli-anything"
+      any-agent: "npx skills add HKUDS/CLI-Anything --skill cli-hub-meta-skill -g -y"
+      antigravity: "npx skills add HKUDS/CLI-Anything --skill cli-hub-meta-skill -g -y"
+    notes: >-
+      Instalación bajo demanda (no se instala vía install.sh, sin submódulo ni
+      copia en vendor/). Varios harnesses requieren la aplicación real instalada
+      (GIMP, Blender, LibreOffice, etc.). En Windows, el plugin de Claude Code
+      necesita Git Bash o WSL (cygpath). Los harnesses de la comunidad ejecutan
+      código local de terceros: revisar repo y licencia antes de instalar. El
+      skill propio skills/cli-anything/ explica cuándo preferir CLI sobre MCP y
+      cómo usarlo de forma segura.
+
   - id: cloudflare-security-audit
     repo: cloudflare/security-audit-skill
     kind: skill

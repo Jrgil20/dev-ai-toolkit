@@ -42,6 +42,7 @@ dev-ai-toolkit/
 │   ├── adb-device-testing/           # probar y medir una app web en un Android por USB (scripts/ + references/ + assets/)
 │   ├── inference-security-hardening/ · secure-ssh-tunnels/
 │   ├── agy/                          # delegar a Antigravity CLI en modo API key (scripts/agy-run.sh)
+│   ├── cli-anything/                 # usar/generar CLIs agent-native con CLI-Anything (instalación bajo demanda)
 │   ├── project-inception/           # 🚧 falta references/templates.md
 │   ├── deployment-cost-expert/      # precios en references/pricing-snapshot.md (fecha por fila)
 │   ├── executive-summary-cloud/

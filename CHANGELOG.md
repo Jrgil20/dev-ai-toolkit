@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-20 — Skill `cli-anything` y entrada CLI-Anything en el catálogo
+
+### Agregado
+- `catalog/community.yaml`: entrada `hkuds-cli-anything` (`HKUDS/CLI-Anything`, Apache-2.0, commit `34f5195`, `cli-anything-hub` `0.4.1`) como enlace de instalación bajo demanda (sin submódulo, sin vendor y fuera de `install.sh`).
+- `skills/cli-anything/SKILL.md`: skill en inglés (`metadata.lang: "en"`) que explica cuándo preferir CLI frente a MCP (ahorro de tokens, `--json`, determinismo), orden de decisión fijo, instalación bajo demanda con confirmación previa, uso de `cli-hub`, generación de harnesses en 7 fases y tabla de errores y recuperación.
+- `skills/cli-anything/references/install-matrix.md`: comandos verificados de instalación bajo demanda por herramienta (`pip`/`pipx`, `npx skills`, Claude Code, Cursor, OpenCode, Codex).
+- `evals/cli-anything/triggers.yaml` y `prompts.md`: 4 disparadores, 4 no-disparadores y 3 prompts de evaluación por trayectoria.
+- `README.md`: entrada de `cli-anything/` en el árbol de skills.
+- `CATALOG.md`: regenerado con `python scripts/toolkit.py catalog`.
+
 ## 2026-12-08 — Gate de confirmación antes de ejecutar
 
 ### Agregado

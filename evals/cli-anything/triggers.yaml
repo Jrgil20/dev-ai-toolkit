@@ -1,0 +1,11 @@
+must_trigger:
+  - "I need my agent to drive Blender without setting up an MCP server"
+  - "Is there a CLI in cli-hub for editing images or working with GIMP?"
+  - "Generate an agent-friendly CLI for this internal tool's repo"
+  - "MCP servers are eating my context tokens, can we use a CLI instead?"
+must_not_trigger:
+  - "Delegate this rename task to agy"
+  - "Write a bash script to bulk-rename files in this folder"
+  - "Review this git diff and tell me what could break"
+  - "Build an MCP server in TypeScript for our internal billing API"
+notes: "Real user phrasings for preferring/installing/generating CLIs via CLI-Anything. Adjacent skills (agy, file-organization, code-review, mcp-builder) must not trigger this skill."

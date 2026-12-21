@@ -1,6 +1,6 @@
 # Catálogo de dev-ai-toolkit
 
-> Generado por `python3 scripts/toolkit.py catalog` el **2026-12-09**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `.gitmodules` y el historial git.
+> Generado por `python3 scripts/toolkit.py catalog` el **2026-12-20**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `.gitmodules` y el historial git.
 >
 > **Estado**: ✅ vigente · ⚠️ vence en ≤30 días · ⛔ vencido (revisar/actualizar) · 🚧 incompleto · 🗄️ obsoleto. Ventanas de revisión: conceptual 12 meses, tooling 6, pricing 3, vendor/comunidad 3.
 
@@ -16,6 +16,7 @@
 | [`architecture-fitness-functions`](skills\architecture-fitness-functions/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`autonomy-tiers`](skills\autonomy-tiers/SKILL.md) | es | tooling | 2026-12-09 | 2026-12-09 | 2027-06-09 | ✅ vigente |
 | [`clean-architecture`](skills\clean-architecture/SKILL.md) | es | conceptual | 2026-07-01 | 2026-07-01 | 2027-07-01 | ✅ vigente |
+| [`cli-anything`](skills\cli-anything/SKILL.md) | en | tooling | 2026-12-20 | 2026-12-20 | 2027-06-20 | ✅ vigente |
 | [`code-review`](skills\code-review/SKILL.md) | es | conceptual | 2026-07-01 | 2026-07-01 | 2027-07-01 | ✅ vigente |
 | [`commit-and-pr`](skills\commit-and-pr/SKILL.md) | es | conceptual | 2026-07-01 | 2026-07-01 | 2027-07-01 | ✅ vigente |
 | [`ddd-patterns`](skills\ddd-patterns/SKILL.md) | es | conceptual | 2026-07-01 | 2026-07-01 | 2027-07-01 | ✅ vigente |
@@ -82,6 +83,7 @@ Siguen la rama upstream: `git submodule update --remote` (o el PR mensual de Dep
 | [github/awesome-copilot](https://github.com/github/awesome-copilot) | `797337f` | 2026-11-07 | 2026-11-07 | MIT | (explorar) | solo enlace | 2027-02-07 | ✅ vigente |
 | [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) | `c1c8a8c` | 2026-09-14 | 2026-11-07 | MIT | security-audit | submódulo `external/cloudflare-security-audit` | 2027-02-07 | ✅ vigente |
 | [SpillwaveSolutions/design-doc-mermaid](https://github.com/SpillwaveSolutions/design-doc-mermaid) | `c36d835` | 2026-08-24 | 2026-12-02 | MIT (declarada en README, sin archivo LICENSE) | design-doc-mermaid | vendor/: design-doc-mermaid | 2027-03-02 | ✅ vigente |
+| [HKUDS/CLI-Anything](https://github.com/HKUDS/CLI-Anything) | 0.4.1 · `34f5195` | 2026-09-22 | 2026-12-20 | Apache-2.0 | cli-anything-hub, cli-hub-meta-skill, cli-anything (plugin) | solo enlace | 2027-03-20 | ✅ vigente |
 | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | `eb34416` | 2026-12-02 | 2026-12-02 | MIT | netlify-deploy, netlify-functions, netlify-config | submódulo `external/netlify-context-and-tools` | 2027-03-02 | ✅ vigente |
 | [obra/superpowers](https://github.com/obra/superpowers) | 7.0.2 · `22f0b46` | 2026-11-03 | 2026-11-07 | MIT | systematic-debugging, verification-before-completion, test-driven-development, brainstorming + writing-plans + executing-plans | vendor/: systematic-debugging, verification-before-completion, test-driven-development | 2027-02-07 | ✅ vigente |
 | [supabase/agent-skills](https://github.com/supabase/agent-skills) | 0.1.2 · `c9be0e9` | 2026-10-02 | 2026-11-07 | MIT | supabase, supabase-postgres-best-practices | submódulo `external/supabase-agent-skills` | 2027-02-07 | ✅ vigente |
