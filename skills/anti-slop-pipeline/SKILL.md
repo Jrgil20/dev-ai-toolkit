@@ -3,8 +3,8 @@ name: anti-slop-pipeline
 description: "Marco de trabajo y pipeline de verificación anti-AI-slop en 4 capas (cheapest-first) que orquesta reglas estáticas y de arquitectura, revisión IA con análisis de impacto fuera del diff, Property-Based Testing + Mutation Testing incremental, pruebas de integración reales, verificación adversarial y métricas empíricas. Usar cuando el usuario quiera montar un pipeline anti-slop, orquestar verificaciones por capas o adoptar rigor determinista sin frenar la velocidad."
 metadata:
   added: "2026-12-02"
-  updated: "2026-12-02"
-  review-by: "2027-06-02"
+  updated: "2026-12-27"
+  review-by: "2027-06-27"
   volatility: "tooling"
   status: "active"
   lang: "es"
@@ -22,6 +22,7 @@ metadata:
 | Estática, tipos estrictos y *Architectural Fitness Functions* | `architecture-fitness-functions` | Capa 1 (segundos) |
 | Bloqueo de contratos/oráculos y generación adversarial | `adversarial-verification` | Transversal (verificación de lock en Capa 1 + falsificador) |
 | Revisión IA e impacto en *callers* fuera del diff | `code-review` + procedimiento L2 | Capa 2 (30–60 s) |
+| Auditoría UX, accesibilidad, resiliencia y microcopy en UI | `frontend-anti-slop-audit` | Transversal frontend (auditoría de PR / brownfield) |
 | *Property-Based Testing* sobre invariantes | `property-based-testing` | Capa 3 (1–3 min) |
 | *Mutation Testing* incremental sobre diff/dominio crítico | `mutation-testing` | Capa 3 (1–3 min) |
 | Pruebas de integración reales (cero mocks por defecto) | `real-integration-testing` | Capa 4 (2–5 min) |

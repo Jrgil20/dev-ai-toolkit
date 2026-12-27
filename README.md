@@ -48,6 +48,7 @@ dev-ai-toolkit/
 │   ├── deployment-cost-expert/      # precios en references/pricing-snapshot.md (fecha por fila)
 │   ├── executive-summary-cloud/
 │   ├── anti-slop-pipeline/          # marco y runner de verificación en 4 capas (scripts/verify-pipeline.sh)
+│   ├── frontend-anti-slop-audit/    # auditoría frontend/UX anti-slop en 5 pilares (hit targets, skeletons, resiliencia, a11y, microcopy)
 │   ├── architecture-fitness-functions/ # reglas Semgrep, dependency-cruiser e import-linter (Capa 1)
 │   ├── adversarial-verification/    # separación de contexto + bloqueo de oráculos (scripts/oracle-lock.sh)
 │   ├── property-based-testing/      # PBT sobre invariantes: fast-check, Hypothesis, proptest (Capa 3)
@@ -84,7 +85,7 @@ Marco determinista y adversarial en **4 capas (*cheapest-first*)** para mantener
 | **2. Revisión IA con Grafo** | Revisión estructurada e impacto en *callers* fuera del diff | `code-review`, `anti-slop-pipeline` |
 | **3. Rigor de Comportamiento** | Invariantes (PBT) y *mutation testing* incremental sobre el diff | `property-based-testing`, `mutation-testing` |
 | **4. Runtime / Integración** | Cero mocks por defecto, Testcontainers y contract testing | `real-integration-testing` |
-| **Transversal** | Separación de contexto (agente `falsifier`) y 4 métricas empíricas | `adversarial-verification`, `verification-metrics` |
+| **Transversal** | Separación de contexto (agente `falsifier`), auditoría frontend/UX y 4 métricas empíricas | `adversarial-verification`, `frontend-anti-slop-audit`, `verification-metrics` |
 
 ```bash
 bash skills/anti-slop-pipeline/scripts/verify-pipeline.sh
@@ -108,7 +109,7 @@ Cuatro señales deterministas para que un skill no se degrade en silencio. Salvo
 
 ## Anti-slop de interfaz (frontend/UI, bajo demanda)
 
-Catálogo de recursos externos para UI registrado **solo como metadata**: `install.sh` no los instala, clona ni enlaza. Se activan cuando un proyecto o tarea concreta lo requiere (*Lazy Install*) y **nunca se combinan dos skills generativas de diseño en la misma sesión**; sus reglas estéticas chocan y desperdician contexto.
+Además del skill propio [`skills/frontend-anti-slop-audit/SKILL.md`](skills/frontend-anti-slop-audit/SKILL.md) (instalado por defecto para auditar UX, estados de carga, resiliencia, accesibilidad y microcopy en PRs brownfield), existe un catálogo de recursos externos para UI registrado **solo como metadata**: `install.sh` no los instala, clona ni enlaza. Se activan cuando un proyecto o tarea concreta lo requiere (*Lazy Install*) y **nunca se combinan dos skills generativas de diseño en la misma sesión**; sus reglas estéticas chocan y desperdician contexto.
 
 | Capa | Recursos | Uso |
 |---|---|---|

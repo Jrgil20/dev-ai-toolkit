@@ -1,0 +1,14 @@
+must_trigger:
+  - "haz una auditoría anti-AI slop de este frontend React y arregla UX, accesibilidad y microcopy"
+  - "revisa este repo web y corrige los hit targets, skeletons de carga, errores sin retry y overflow en móvil"
+  - "el copy de esta UI tiene demasiada verborrea y placeholders repetitivos, limpia el microcopy y abre PR"
+  - "cambia los div onClick por enlaces reales, sincroniza filtros con la URL y protege botones de doble clic"
+  - "audita este dashboard frontend buscando patrones típicos de código web generado por IA"
+must_not_trigger:
+  - "configura Testcontainers y mutation testing en el backend Python"
+  - "diseña el schema SQL y las políticas RLS en Postgres"
+  - "optimiza el costo mensual de desplegar esta API en la nube"
+notes: >-
+  Los positivos piden auditoría y corrección frontend/UX anti-slop (hit targets,
+  skeletons, resiliencia de formularios, layout móvil, microcopy). Los negativos
+  corresponden a backend/testing (`anti-slop-pipeline`), base de datos o costos cloud.
