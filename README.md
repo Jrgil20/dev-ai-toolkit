@@ -29,7 +29,10 @@ dev-ai-toolkit/
 ├── .github/dependabot.yml           # PR mensual si un submódulo de external/ tiene cambios
 ├── docs/
 │   ├── maintenance.md               # política de fechas, revisión y re-sync de vendor/
-│   └── agent-installation-spec.md   # instalación nativa en 14+ agentes (matriz Gentle-AI)
+│   ├── agent-installation-spec.md   # instalación nativa en 14+ agentes (matriz Gentle-AI)
+│   ├── confirmation-gate.md         # contrato portable: preguntar si la ambigüedad cambia alcance, costo o resultado
+│   ├── skill-design-rules.md        # criterios manuales de diseño de skills propios
+│   └── usage-telemetry.md           # hook de telemetría local de uso (sin prompts ni contenido)
 ├── catalog/
 │   ├── community.yaml               # paquetes de la comunidad: commit, fecha verificada, instalación
 │   └── frontend-anti-slop.yaml      # recursos anti-slop UI: solo metadata, instalación bajo demanda
@@ -43,8 +46,13 @@ dev-ai-toolkit/
 │   ├── blackbox-telemetry/           # telemetría local de blackboxd (CPU/RAM/load/disco a 1 Hz) por MCP o HTTP (references/)
 │   ├── inference-security-hardening/ · secure-ssh-tunnels/
 │   ├── agy/                          # delegar a Antigravity CLI en modo API key (scripts/agy-run.sh)
+│   ├── opencode/                     # delegar a OpenCode CLI con escalera de 4 tiers (scripts/opencode-run.sh)
 │   ├── cli-anything/                 # usar/generar CLIs agent-native con CLI-Anything (instalación bajo demanda)
-│   ├── project-inception/           # 🚧 falta references/templates.md
+│   ├── file-organization/            # organizar y limpiar archivos con auditoría, dedup y verificación
+│   ├── pic-lab-sim/                  # simular prácticas PIC (gputils/SDCC) y armar el informe (references/)
+│   ├── qlora-fine-tuning-guardrails/ # QLoRA/LoRA sin colapso de dataset sintético y sizing de contexto (assets/)
+│   ├── autonomy-tiers/               # tiers de autonomía L0–L9, perfiles P0–P3 y carril de modelos (references/)
+│   ├── project-inception/            # ideación → documentación fundacional (references/templates.md)
 │   ├── deployment-cost-expert/      # precios en references/pricing-snapshot.md (fecha por fila)
 │   ├── executive-summary-cloud/
 │   ├── anti-slop-pipeline/          # marco y runner de verificación en 4 capas (scripts/verify-pipeline.sh)

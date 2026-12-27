@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-27 — README sincronizado con skills y docs actuales
+
+### Corregido
+- `README.md`: el árbol de `skills/` ahora lista los 5 skills que faltaban (`opencode/`, `file-organization/`, `pic-lab-sim/`, `qlora-fine-tuning-guardrails/` y `autonomy-tiers/`), con una línea descriptiva cada uno.
+- `README.md`: se quitó la nota obsoleta "🚧 falta references/templates.md" de `project-inception/` (el archivo ya existe).
+- `README.md`: el árbol de `docs/` incluye `confirmation-gate.md`, `skill-design-rules.md` y `usage-telemetry.md`, que ya estaban enlazados en el texto.
+
 ## 2026-12-27 — Skill `frontend-anti-slop-audit`
 
 ### Agregado
