@@ -7,6 +7,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). F
 ### Agregado
 - `skills/frontend-anti-slop-audit/SKILL.md`: checklist y procedimiento de auditoría anti-AI-slop para frontend/UX en 5 pilares (hit targets y semántica, estados de carga y red, feedback y resiliencia, accesibilidad y layout móvil, densidad de texto y microcopy anti-verborrea), con reglas de ejecución, límites explícitos, recuperación de errores y formato de reporte para PR.
 - `evals/frontend-anti-slop-audit/triggers.yaml` y `prompts.md`: 5 disparadores, 3 no-disparadores y 3 prompts de evaluación (incluye caso borde de filtros locales vs. remotos).
+- `README.md`: entrada de `frontend-anti-slop-audit/` en el árbol de skills y mención en las secciones de verificación anti-slop y anti-slop de interfaz.
 - `CATALOG.md`: regenerado con `python3 scripts/toolkit.py catalog`.
 
 ### Cambiado

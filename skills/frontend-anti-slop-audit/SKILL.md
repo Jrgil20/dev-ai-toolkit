@@ -4,7 +4,7 @@ description: "Auditoría y corrección anti-AI-slop para interfaces frontend y U
 metadata:
   added: "2026-12-27"
   updated: "2026-12-27"
-  review-by: "2027-06-27"
+  review-by: "2027-12-27"
   volatility: "conceptual"
   status: "active"
   lang: "es"

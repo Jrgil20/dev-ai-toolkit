@@ -24,7 +24,7 @@
 | [`deployment-cost-expert`](skills/deployment-cost-expert/SKILL.md) | es | pricing | 2026-11-07 | 2026-11-07 | 2027-02-07 | ✅ vigente |
 | [`executive-summary-cloud`](skills/executive-summary-cloud/SKILL.md) | es | conceptual | 2026-11-07 | 2026-11-07 | 2027-11-07 | ✅ vigente |
 | [`file-organization`](skills/file-organization/SKILL.md) | es | tooling | 2026-12-03 | 2026-12-03 | 2027-06-03 | ✅ vigente |
-| [`frontend-anti-slop-audit`](skills/frontend-anti-slop-audit/SKILL.md) | es | conceptual | 2026-12-27 | 2026-12-27 | 2027-06-27 | ✅ vigente |
+| [`frontend-anti-slop-audit`](skills/frontend-anti-slop-audit/SKILL.md) | es | conceptual | 2026-12-27 | 2026-12-27 | 2027-12-27 | ✅ vigente |
 | [`inference-security-hardening`](skills/inference-security-hardening/SKILL.md) | en | tooling | 2026-10-22 | 2026-10-22 | 2027-04-22 | ✅ vigente |
 | [`log-papercut`](skills/log-papercut/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`mutation-testing`](skills/mutation-testing/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
