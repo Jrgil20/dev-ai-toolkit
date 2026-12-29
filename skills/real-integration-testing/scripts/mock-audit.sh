@@ -14,7 +14,8 @@
 # Códigos de salida:
 #   0  Auditoría completada (en modo reporte, o en --strict sin archivos marcados).
 #   1  En modo --strict, se detectaron archivos MOCK-HEAVY.
-#   2  Error de uso, ruta inexistente o referencia git inválida.
+#   2  Error de uso, ruta inexistente, referencia git inválida o enumeración de archivos
+#      incompleta (falló find, sort o git; find falla si hay una carpeta ilegible): no hay informe.
 set -euo pipefail
 
 usage() {
@@ -80,12 +81,21 @@ is_test_file() {
 
 FILES=()
 declare -A SEEN=()
+# Las rutas pasan por un archivo temporal para poder comprobar el estado de quien las enumera:
+# dentro de `< <(...)` un fallo se perdería y parecería que no hay tests.
+list_failed() { echo "Error: no pude enumerar los archivos ($1): auditoría incompleta, sin informe." >&2; exit 2; }
+LIST=""
+make_list() {  # solo al enumerar: auditar archivos sueltos no necesita un temporal
+  [[ -z "$LIST" ]] || return 0
+  LIST="$(mktemp "${TMPDIR:-/tmp}/mock-audit.XXXXXX")" || list_failed "no hay dónde crear el temporal"
+  trap 'rm -f "$LIST"' EXIT
+}
 # Lee de stdin rutas separadas por NUL y agrega cada archivo de test una sola vez.
 # Con `git -z` los nombres llegan sin comillas ni escapes, sean cuales sean sus caracteres.
 add_from_git() {
   local f
   while IFS= read -r -d '' f; do
-    [[ -n "$f" && -f "$f" && -z "${SEEN[$f]:-}" ]] || continue
+    [[ -n "$f" && -f "$f" && -z "${SEEN[$f]:-}" && ! "$f" -ef "$LIST" ]] || continue
     SEEN[$f]=1
     is_test_file "$f" && FILES+=("$f")
   done
@@ -96,10 +106,12 @@ if (( ${#INPUTS[@]} > 0 )); then
     if [[ -f "$p" ]]; then
       FILES+=("$p")
     elif [[ -d "$p" ]]; then
+      make_list
+      find "$p" \( -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv -o -name dist -o -name build -o -name .next -o -name .tox -o -name __pycache__ \) -prune \) -o \( -type f -print0 \) | LC_ALL=C sort -z > "$LIST" || list_failed "carpeta '$p'"
       while IFS= read -r -d '' f; do
-        [[ -n "$f" && -f "$f" ]] || continue
+        [[ -n "$f" && -f "$f" && ! "$f" -ef "$LIST" ]] || continue
         is_test_file "$f" && FILES+=("$f")
-      done < <(find "$p" \( -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv -o -name dist -o -name build -o -name .next -o -name .tox -o -name __pycache__ \) -prune \) -o \( -type f -print0 \) | LC_ALL=C sort -z)
+      done < "$LIST"
     else
       echo "Error: no existe la ruta '$p'." >&2
       exit 2
@@ -115,19 +127,23 @@ elif [[ -n "$BASE" ]]; then
     exit 2
   fi
   MERGE_BASE="$(git merge-base "$BASE" HEAD 2>/dev/null || printf '%s' "$BASE")"
-  add_from_git < <(
-    git diff -z --relative --name-only --diff-filter=AMR "$MERGE_BASE" || true
+  make_list
+  {
+    git diff -z --relative --name-only --diff-filter=AMR "$MERGE_BASE" &&
     git ls-files -z --others --exclude-standard
-  )
+  } > "$LIST" || list_failed "git, cambios desde '$BASE'"
+  add_from_git < "$LIST"
 else
   if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     echo "Error: indica archivos como argumento o ejecuta dentro de un repositorio git." >&2
     exit 2
   fi
-  add_from_git < <(
-    git ls-files -z
+  make_list
+  {
+    git ls-files -z &&
     git ls-files -z --others --exclude-standard
-  )
+  } > "$LIST" || list_failed "git ls-files"
+  add_from_git < "$LIST"
 fi
 
 if (( ${#FILES[@]} == 0 )); then

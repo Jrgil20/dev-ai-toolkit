@@ -824,6 +824,58 @@ check "--out: sin temporales" test "$(ls -A "$DEST" | tr '\n' ' ')" = "link.md n
 raw_run "$WORK/sig-tree" --out /dev/stdout
 check "--out /dev/stdout: sale 0" test "$CODE" -eq 0
 check "--out /dev/stdout: imprime el informe" contains "$OUT" "- Casos: 5"
+
+# --- 30. La estrategia de guardado se decide antes de evaluar: reemplazo o reescritura en su sitio ---
+check_unsaveable() {  # check_unsaveable <descripción> <archivo> <ls -l previo>
+  check_rejected "$1"
+  check "$1: dice por qué" contains "$ERR" "no se podría conservar el informe anterior"
+  check "$1: mismo modo, tamaño y mtime" test "$(ls -ld "$2")" = "$3"
+  chmod u+r "$2"
+  check "$1: conserva el contenido" test "$(cat "$2")" = previo
+  check "$1: sin archivo de recuperación" test -z "$(ls -A "$WORK/rec30")"
+}
+LINKS="$WORK/links"; mkdir -p "$LINKS" "$WORK/rec30"
+if (( EUID != 0 )); then
+  mkdir -p "$WORK/wo-dir"; printf 'previo\n' > "$WORK/wo-dir/r.md"
+  touch -t 200101010000 "$WORK/wo-dir/r.md"; chmod 0200 "$WORK/wo-dir/r.md"; chmod 0555 "$WORK/wo-dir"
+  before="$(ls -ld "$WORK/wo-dir/r.md")"
+  TMPDIR="$WORK/rec30" raw_run "$WORK/sig-tree" --out "$WORK/wo-dir/r.md"
+  check_unsaveable "0200 en carpeta 0555" "$WORK/wo-dir/r.md" "$before"
+  check "0200 en carpeta 0555: sin temporales" test "$(ls -A "$WORK/wo-dir")" = r.md
+  chmod 0755 "$WORK/wo-dir"; chmod 0200 "$WORK/wo-dir/r.md"
+  raw_run "$WORK/sig-tree" --out "$WORK/wo-dir/r.md"
+  check "0200 en carpeta 0755: sale 0" test "$CODE" -eq 0
+  check "0200 en carpeta 0755: conserva el modo" test "$(file_mode "$WORK/wo-dir/r.md")" = "--w-------"
+  chmod u+r "$WORK/wo-dir/r.md"
+  check "0200 en carpeta 0755: guarda el informe" contains "$(cat "$WORK/wo-dir/r.md")" "- Casos: 5"
+
+  printf 'previo\n' > "$LINKS/wo.md"; ln "$LINKS/wo.md" "$LINKS/wo2.md"
+  touch -t 200101010000 "$LINKS/wo.md"; chmod 0200 "$LINKS/wo.md"
+  before="$(ls -ld "$LINKS/wo.md")"
+  TMPDIR="$WORK/rec30" raw_run "$WORK/sig-tree" --out "$LINKS/wo.md"
+  check_unsaveable "enlaces duros 0200" "$LINKS/wo.md" "$before"
+  check "enlaces duros 0200: siguen enlazados" test "$LINKS/wo.md" -ef "$LINKS/wo2.md"
+  rm -f "$LINKS/wo.md" "$LINKS/wo2.md"
+else
+  echo "SKIP: destinos 0200 (root ignora los permisos)"
+fi
+
+printf 'previo\n' > "$LINKS/a.md"; ln "$LINKS/a.md" "$LINKS/b.md"
+OUT="$( (ulimit -f 1; PATH="$WORK/raw-bin:$PATH" TMPDIR="$WORK/rec30" \
+  python3 "$SCRIPT" run demo-skill --root "$WORK/sig-tree" --out "$LINKS/a.md" \
+  --model "$(printf 'm%.0s' {1..3000})") 2>&1)"; CODE=$?
+check "enlaces duros, escritura imposible: sale 2" test "$CODE" -eq 2
+check "enlaces duros, escritura imposible: imprime el informe" contains "$OUT" "- Casos: 5"
+check "enlaces duros, escritura imposible: sin traza" lacks "$OUT" "Traceback"
+check "enlaces duros, escritura imposible: ambos conservan lo anterior" \
+  test "$(cat "$LINKS/a.md" "$LINKS/b.md" | tr '\n' ' ')" = "previo previo "
+printf 'previo %.0s' {1..3000} > "$LINKS/a.md"   # más largo que el informe: hay que truncar
+raw_run "$WORK/sig-tree" --out "$LINKS/a.md"
+check "enlaces duros: sale 0" test "$CODE" -eq 0
+check "enlaces duros: mismo inodo" test "$LINKS/a.md" -ef "$LINKS/b.md"
+check "enlaces duros: el otro nombre tiene el informe nuevo" contains "$(cat "$LINKS/b.md")" "- Casos: 5"
+check "enlaces duros: sin restos del anterior" lacks "$(cat "$LINKS/b.md")" "previo"
+check "enlaces duros: sin temporales" test "$(ls -A "$LINKS" | tr '\n' ' ')" = "a.md b.md "
 unset RAW_LOG
 make_tree "$WORK/hidden"; mkdir -p "$WORK/hidden/evals/.cache"
 run_eval validate --root "$WORK/hidden" --strict

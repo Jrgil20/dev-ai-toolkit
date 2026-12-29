@@ -115,6 +115,14 @@ sobrescribe (sufija `-2`, `-3`… si coincide el segundo). `--out -` imprime a s
 El destino se comprueba antes del primer caso. Si aun así falla al guardar, el informe
 anterior queda intacto, el nuevo va a la carpeta temporal del sistema (la ruta sale por
 stderr) o, en último caso, a stdout, y el comando sale 2.
+
+Un archivo existente se guarda de una de estas formas, elegida antes de evaluar:
+
+- **Reemplazo atómico** (lo normal): inodo nuevo; conserva el modo, no el dueño ni las ACL.
+- **Reescritura en su sitio**, si tiene enlaces duros o su carpeta no permite reemplazarlo:
+  si la escritura falla repone lo anterior, pero un corte del proceso puede dejarlo a medias.
+- **Rechazo** (sale 2, sin ejecutar casos) si tampoco se puede leer para reponerlo.
+
 Sin `--fail-on-miss` el comando reporta y sale 0; con el flag sale 1 si hay mismatch.
 
 **Aislamiento de efectos secundarios**: el runner exporta `PAPERCUTS_ROOT=<directorio

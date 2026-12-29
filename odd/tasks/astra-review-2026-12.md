@@ -21,6 +21,12 @@ Rama: `main` local y un solo commit, por pedido explícito (sin rama de feature,
 - [x] T3 · Catálogo y metadatos: A-03, A-07 y A-09, con `docs/`.
 - [x] T4 · `CHANGELOG.md`, controles de `AGENTS.md`, todas las suites y comprobación de que las pruebas nuevas fallan con el código de `f1f98b9`.
 
+Añadidas tras la verificación de Astra sobre `1d30d47`, que dio A-02 por parcial y encontró una regresión en A-06:
+
+- [x] T5 · V-01 y V-03 en `eval_kit.py`: elegir la forma de guardar antes del primer caso y rechazar si el informe anterior no se podría conservar; un informe con enlaces duros se reescribe en su sitio.
+- [x] T6 · V-02 en `mock-audit.sh`: si falla la enumeración de archivos, salir con 2 en vez de «sin archivos».
+- [x] T7 · `CHANGELOG.md`, controles, todas las suites y pruebas nuevas contra `1d30d47`.
+
 ## Evidencia
 
 - Línea base en `f1f98b9`: 5 controles con código 0 y 25 de 25 suites.
@@ -38,11 +44,22 @@ Rama: `main` local y un solo commit, por pedido explícito (sin rama de feature,
 - A-08: laguna de la prueba, no del instalador. La autoprueba con un instalador que sale con 7 falla con el `expect_stack` anterior. Ahora: 197 bien.
 - T4: `validate` 0 errores y 2 avisos previos; `skill_lint` 0 errores; `eval_kit` 9 correctos; `catalog --check` en sincronía; `bash -n install.sh` bien; 25 de 25 suites.
 
+Segunda ronda, T5 a T7, en el commit `fix(audit): cerrar A-02 y A-06 tras verificación Astra`. Pruebas nuevas con `1d30d47` y con el arreglo:
+
+| Suite | `1d30d47` | Con el arreglo |
+|---|---|---|
+| `eval_kit` (V-01, V-03) | 229 bien, 15 fallan | 244 bien |
+| `mock_audit` (V-02) | 130 bien, 25 fallan | 155 bien |
+
+- T7: los cinco controles con código 0 y 25 de 25 suites.
+
 **No verificado:** teléfono real, JSON de una corrida real de mutmut, ejecución en GitHub, macOS.
 
 ## Fuera de este cambio, por decidir
 
 - `mock-audit.sh`: un archivo en la raíz cuyo nombre empieza por `-` se cuenta con 0 mocks (`grep` lo toma como opción).
+- `mock-audit.sh`: con una carpeta sin rastrear ilegible, `git ls-files --others` solo avisa y sale con 0, así que las ramas de git informan del resto.
+- `eval_kit.py`: un informe montado aparte (`EBUSY`) y sin permiso de lectura solo falla al guardar; el informe nuevo va a recuperación.
 - `toolkit.py`: una fecha imposible sin comillas en `community.yaml` termina en traza (`ValueError` de PyYAML).
 - `adb-phone.sh`: la identidad de un `forward` no incluye el serial del teléfono; falta comprobarlo con dos dispositivos.
 

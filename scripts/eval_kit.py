@@ -732,10 +732,32 @@ def unique_report_path(base: Path) -> Path:
     return candidate
 
 
-def check_destination(path: Path) -> tuple[Path, os.stat_result | None]:
-    """Comprueba que `path` se puede escribir, sin alterarlo; si no, OSError.
+def temp_beside(path: Path) -> Path:
+    return path.with_name(f".eval-kit-{uuid.uuid4().hex}.tmp")
 
-    Devuelve la ruta real (sin enlaces simbólicos) y su estado, None si no existe.
+
+def can_replace(real: Path, info: os.stat_result) -> bool:
+    """¿Sirve temporal + os.replace para este archivo existente?"""
+    if info.st_nlink > 1:   # los otros nombres se quedarían con el informe viejo
+        return False
+    folder = os.stat(real.parent)
+    if folder.st_mode & stat.S_ISVTX and os.geteuid() not in (0, info.st_uid, folder.st_uid):
+        return False        # sticky: no se puede sustituir un archivo ajeno
+    probe = temp_beside(real)
+    try:
+        with open(probe, "xb"):
+            pass
+        probe.unlink()
+    except OSError:
+        return False
+    return True
+
+
+def check_destination(path: Path) -> tuple[Path, int | None, bool]:
+    """Decide cómo guardar en `path` sin alterarlo; OSError si no se puede.
+
+    Devuelve (ruta, modo o None si es nuevo, en_su_sitio). Un archivo existente se
+    reemplaza o, si no se puede, se reescribe; esto exige leerlo para poder reponerlo.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     real = Path(os.path.realpath(path))
@@ -745,16 +767,22 @@ def check_destination(path: Path) -> tuple[Path, os.stat_result | None]:
         with open(real, "xb"):
             pass
         real.unlink()
-        return real, None
+        return real, None, False
     if stat.S_ISDIR(info.st_mode):
         raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(path))
     if not stat.S_ISREG(info.st_mode):   # abrir un FIFO sin lector bloquearía
         if not os.access(path, os.W_OK):
             raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(path))
-        return path, info                # /dev/stdout no tiene ruta real si es una tubería
-    with open(path, "ab"):
-        pass
-    return real, info
+        return path, info.st_mode, True  # /dev/stdout no tiene ruta real si es una tubería
+    os.close(os.open(path, os.O_WRONLY))   # os.replace saltaría un 0444
+    if can_replace(real, info):
+        return real, info.st_mode, False
+    try:
+        os.close(os.open(path, os.O_RDWR))
+    except OSError as exc:
+        raise OSError(exc.errno, "no se podría conservar el informe anterior si falla el "
+                      f"guardado ({exc.strerror})", str(path)) from exc
+    return real, info.st_mode, True
 
 
 def overwrite(path: Path, data: bytes) -> None:
@@ -768,7 +796,7 @@ def overwrite(path: Path, data: bytes) -> None:
 
     try:
         put(data)
-    except OSError:
+    except BaseException:   # también Ctrl-C
         put(previous)
         raise
 
@@ -776,20 +804,23 @@ def overwrite(path: Path, data: bytes) -> None:
 def save_report(path: Path, content: str) -> None:
     """Guarda el informe entero o deja intacto el anterior (OSError)."""
     data = content.encode("utf-8", "backslashreplace")
-    real, info = check_destination(path)   # os.replace saltaría un 0444
-    if info is not None and not stat.S_ISREG(info.st_mode):
-        real.write_bytes(data)
+    real, mode, in_place = check_destination(path)
+    if in_place:
+        if stat.S_ISREG(mode):
+            overwrite(real, data)
+        else:
+            real.write_bytes(data)
         return
-    tmp = real.with_name(f".eval-kit-{uuid.uuid4().hex}.tmp")
+    tmp = temp_beside(real)
     try:
         with open(tmp, "xb") as fh:        # no mkstemp: ignoraría umask
-            if info is not None:
-                os.chmod(tmp, stat.S_IMODE(info.st_mode))
+            if mode is not None:
+                os.chmod(tmp, stat.S_IMODE(mode))
             fh.write(data)
         os.replace(tmp, real)
     except OSError as exc:
-        # La carpeta no admite el reemplazo, pero el archivo existente sí se puede escribir.
-        if info is None or exc.errno not in (errno.EACCES, errno.EPERM, errno.EROFS, errno.EBUSY):
+        # Solo se sabe al reemplazar: un archivo montado aparte (contenedores) da EBUSY.
+        if mode is None or exc.errno != errno.EBUSY:
             raise
         overwrite(real, data)
     finally:

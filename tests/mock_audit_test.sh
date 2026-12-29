@@ -222,5 +222,64 @@ for name in b.test.ts 'a"1.test.ts' B.test.ts; do echo 'expect(1).toBe(1);' > "$
 run_audit "$WORK/orden" tests
 check "carpeta: conserva el orden" test "$(grep -o 'tests/[^`]*' <<<"$OUT" | tr '\n' ' ')" = 'tests/B.test.ts tests/a"1.test.ts tests/b.test.ts '
 
+# --- 10. Si falla la enumeración no hay informe: sale 2, también con nombres ordinarios
+STUB="$WORK/stub"; mkdir -p "$STUB" "$WORK/tmp" "$WORK/enum/tests"
+cp "$FIX/tests/heavy.test.ts" "$WORK/enum/tests/normal.test.ts"
+cp "$FIX/tests/heavy.test.ts" "$WORK/enum/tests/con espacio.test.ts"
+# stub HERRAMIENTA REGEX: falla después de emitir la salida real si sus argumentos coinciden con REGEX
+stub() {
+  rm -f "$STUB"/*
+  printf '#!/usr/bin/env bash\n[[ "$*" =~ %s ]] || exec %q "$@"\n%q "$@"\necho "%s: fallo simulado" >&2; exit 1\n' \
+    "$2" "$(command -v "$1")" "$(command -v "$1")" "$1" > "$STUB/$1"
+  chmod +x "$STUB/$1"
+}
+audit_stub() { PATH="$STUB:$PATH" TMPDIR="$WORK/tmp" run_audit "$@"; }
+no_temps() { [[ -z "$(ls -A "$WORK/tmp")" ]]; }
+incomplete() {
+  check "$1: sale 2" test "$CODE" -eq 2
+  check "$1: explica el error" contains "$ERR" "Error: no pude enumerar los archivos"
+  check "$1: sin informe ni «No se encontraron archivos»" test -z "$OUT"
+  check "$1: no deja temporales" no_temps
+}
+sort_bin="$(command -v sort)"
+printf '#!/usr/bin/env bash\nfor a in "$@"; do [[ "$a" == -z ]] && { echo "sort: invalid option -- z" >&2; exit 2; }; done\nexec %q "$@"\n' "$sort_bin" > "$STUB/sort"
+chmod +x "$STUB/sort"
+audit_stub "$WORK/enum" tests; incomplete "sort sin -z"
+audit_stub "$WORK/enum" --strict tests; incomplete "sort sin -z --strict"
+stub find .; audit_stub "$WORK/enum" --strict tests; incomplete "find falla"
+stub git '^ls-files\ -z$'; audit_stub "$REPO"; incomplete "auto: falla ls-files de rastreados"
+stub git '--others'; audit_stub "$REPO"; incomplete "auto: falla ls-files --others"
+audit_stub "$REPO" --base HEAD~1; incomplete "--base: falla ls-files --others"
+stub git '^(.*\ )?diff\ '; audit_stub "$REPO" --base HEAD~1 --strict; incomplete "--base: falla diff"
+rm -f "$STUB"/*
+if (( EUID != 0 )); then
+  mkdir -p "$WORK/cerrado/tests/privado"
+  cp "$FIX/tests/OrderIT.java" "$WORK/cerrado/tests/"
+  chmod 000 "$WORK/cerrado/tests/privado"
+  audit_stub "$WORK/cerrado" tests; incomplete "subdirectorio ilegible"
+  chmod 755 "$WORK/cerrado/tests/privado"
+else
+  echo "SKIP: subdirectorio ilegible (ejecución como root)"
+fi
+TMPDIR="$WORK/no-existe" run_audit "$WORK/enum" tests
+check "sin carpeta temporal: sale 2" test "$CODE" -eq 2
+TMPDIR="$WORK/no-existe" run_audit "$WORK/enum" --strict tests/normal.test.ts
+check "archivo suelto: no necesita carpeta temporal" test "$CODE" -eq 1
+
+# Controles con las herramientas reales
+audit_stub "$WORK/enum" --strict tests
+check "control: carpeta con espacios sale 1" test "$CODE" -eq 1
+check "control: audita los dos archivos" contains "$OUT" "Resumen: 2 archivo(s) auditados | MOCK-HEAVY: 2 "
+check "control: no deja temporales (--strict)" no_temps
+mkdir -p "$WORK/vacio/src"; echo 'x' > "$WORK/vacio/src/app.ts"
+audit_stub "$WORK/vacio" --strict src
+check "control: carpeta sin tests sale 0" test "$CODE" -eq 0
+check "control: carpeta sin tests lo dice" contains "$OUT" "No se encontraron archivos de test"
+check "control: no deja temporales (sin tests)" no_temps
+audit_stub "$REPO" --base HEAD~1 --strict
+check "control: --base sale 1 sin temporales" test "$CODE:$(ls -A "$WORK/tmp")" = 1:
+TMPDIR="$REPO/tests" run_audit "$REPO"
+check "el temporal propio no se audita" lacks "$OUT" "mock-audit."
+
 echo "mock_audit_test: $passed passed, $failed failed"
 (( failed == 0 ))

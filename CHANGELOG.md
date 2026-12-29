@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-29 — Cierre de A-02 y A-06 tras la verificación de Astra
+
+### Corregido
+- `scripts/eval_kit.py run`: si el informe anterior no se podría conservar al guardar (por ejemplo, un archivo sin permiso de lectura en una carpeta sin permiso de escritura), sale con 2 antes del primer caso. Antes ejecutaba todos y fallaba al final.
+- `scripts/eval_kit.py run`: un informe con enlaces duros se reescribe en su sitio, así que todos los enlaces muestran el contenido nuevo. `evals/README.md` explica cómo se guarda en cada caso.
+- `skills/real-integration-testing/scripts/mock-audit.sh`: si falla `find`, `sort` o `git` al buscar archivos, sale con 2; al auditar una carpeta, también si contiene un subdirectorio ilegible. Antes podía decir que no había tests y salir con 0.
+
 ## 2026-12-29 — Correcciones de la revisión independiente (GPT-6.3 Astra)
 
 ### Agregado
