@@ -2,6 +2,18 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-28 — Skill `anti-fraud-design` para sistemas públicos
+
+### Agregado
+- `skills/anti-fraud-design/SKILL.md`: diseño, revisión y endurecimiento de controles antifraude para productos abiertos al público (registro libre, invitados, multicuenta/sybil, promociones/trials/referidos, UGC, APIs/cuotas, pagos/payouts/contracargos, ATO/soporte, offline/custodia). Procedimiento de 10 fases con invariantes, barreras en datos, confianza progresiva, holds/doble control, verificación adversarial y dictamen GO/NO-GO; incluye límites, recuperación de errores y formato de reporte.
+- `skills/anti-fraud-design/references/`: 7 referencias de carga progresiva (`data-barriers.md`, `public-trust.md`, `abuse-surfaces.md`, `payments-and-payouts.md`, `review-and-redress.md`, `offline-custody.md`, `verification.md`).
+- `evals/anti-fraud-design/triggers.yaml` y `prompts.md`: 14 disparadores y 16 no-disparadores bilingües (incluye fronteras con KYC legal, incidentes, PR de UI, tests y procesos internos), más 7 escenarios de trabajo sintéticos realistas (bonos, API/cuotas, marketplace/payouts, entrega offline, golden positivo acotado con mutaciones, contradicción material PENDIENTE y caso fuera de alcance).
+- `README.md`: entrada de `anti-fraud-design/` en el árbol de skills.
+- `CATALOG.md`: regenerado con `python3 scripts/toolkit.py catalog`.
+
+### Notas
+- El cuerpo es portable: no depende de un lenguaje, framework, base de datos ni proveedor de pagos concreto. Las referencias de pagos citan ejemplos de proveedores (Stripe, Adyen) y PCI SSC como fuentes primarias; el resto son diseños e hipótesis marcados como tales, sujetos a validación local.
+
 ## 2026-12-27 — README sincronizado con skills y docs actuales
 
 ### Corregido

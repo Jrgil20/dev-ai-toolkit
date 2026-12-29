@@ -1,0 +1,45 @@
+# Disparadores de eval para anti-fraud-design.
+# Deben activar cuando hay superficie pública/autoservicio + decisión sobre abuso
+# de un efecto de negocio; no deben activar seguridad genérica, UI, tests,
+# costos, documentación, KYC legal, investigación retrospectiva ni procesos
+# internos aislados.
+must_trigger:
+  - "El bono de bienvenida con registro libre se lo están llevando cuentas recién creadas. ¿Cómo evitamos canjes repetidos sin castigar a las familias?"
+  - "Sellers join our open marketplace online. Can a queued payout follow a bank edit, or should we require fresh approval?"
+  - "Al abrir la agenda pública siempre se quedan con todos los turnos los mismos grupos. ¿Cómo repartimos los turnos sin que los bots los acaparen?"
+  - "New self-serve teams keep getting fresh export allowances. How do we preserve campus access while stopping quota farming across workspaces and keys?"
+  - "En el POS de venta al público dos cajas aceptan el mismo vale. ¿Cómo impedimos el doble canje al sincronizar ventas pendientes?"
+  - "Our open marketplace has fake verified reviews and coordinated reports suppressing real sellers. What should stop being automatic?"
+  - "En el SaaS crean organizaciones para encadenar trials. Necesito límites que no frenen a equipos legítimos."
+  - "Our guest checkout delivers downloads instantly. How do we avoid crediting both a refund and a dispute?"
+  - "En clientes de registro libre, soporte recupera cuentas y enseguida cambian el beneficiario. ¿Cómo prevenir el desvío de retiros?"
+  - "Guests can claim subsidized deliveries before signup. How do we keep one delivery subsidy per order across guest checkout and signup?"
+  - "Con la política KYC ya aprobada, ¿cómo evitamos retiros a otro destino tras una recuperación en la wallet pública?"
+  - "Clientes sin móvil no pueden apelar un bloqueo de retiro. Diseña una alternativa con garantías equivalentes."
+  - "En nuestro foro abierto las denuncias en masa silencian reseñas válidas. ¿Qué debe dejar de ser automático?"
+  - "Cada workspace nuevo obtiene créditos de inferencia gratuitos. ¿Cómo limitamos el gasto por beneficio sin vetar redes compartidas?"
+must_not_trigger:
+  - "Revisa TLS y dependencias del portal público de retiros."
+  - "Review this payout PR for naming, duplication and log readability."
+  - "Corrige el contraste, los mensajes y el foco de teclado en la pantalla de revisión antifraude."
+  - "Estimate the monthly cloud bill for our free export quota under three traffic forecasts."
+  - "Migra la suite de canje único de cupones a Testcontainers."
+  - "Translate the chargeback policy and add examples of existing refund statuses to OpenAPI."
+  - "Organiza el backlog inicial de un marketplace con reseñas, referidos y retiros."
+  - "Un empleado propone y aprueba su propio reintegro de viajes en nómina. Diseña el doble control."
+  - "Add loading, focus restoration and retry copy to the payout confirmation button."
+  - "Haz idempotente la carga nocturna del catálogo de centros de costo de Finanzas."
+  - "¿Qué licencia y documentos KYC exige la ley para nuestra wallet pública?"
+  - "Reconstruye la cronología del desvío de ayer con este informe saneado."
+  - "Review the readability of this guest refund handler."
+  - "Ajusta el foco del formulario de apelación y su contraste."
+  - "Aísla los datos de las herramientas de nuestro asistente público de inferencia."
+  - "Diseña el control de viáticos de una intranet cerrada solo para empleados, sin clientes externos."
+notes: >-
+  La frontera es intención + superficie pública/autoservicio + efecto de negocio
+  (incluye soporte o jobs que puedan conceder/revertir ese efecto). Los negativos
+  son adyacentes: seguridad/UI/tests/costos/documentación, KYC legal sin decisión
+  de abuso, investigación retrospectiva de un incidente ya ocurrido, empleado
+  interno en proceso cerrado y asistente público sin efecto de negocio público.
+  Evaluar con el catálogo real de skills y registrar selección, decisión y
+  justificación por separado; no mostrar estas etiquetas en la sesión.

@@ -1,6 +1,6 @@
 # Catálogo de dev-ai-toolkit
 
-> Generado por `python3 scripts/toolkit.py catalog` el **2026-12-27**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `.gitmodules` y el historial git.
+> Generado por `python3 scripts/toolkit.py catalog` el **2026-12-28**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `.gitmodules` y el historial git.
 >
 > **Estado**: ✅ vigente · ⚠️ vence en ≤30 días · ⛔ vencido (revisar/actualizar) · 🚧 incompleto · 🗄️ obsoleto. Ventanas de revisión: conceptual 12 meses, tooling 6, pricing 3, vendor/comunidad 3.
 
@@ -12,6 +12,7 @@
 | [`adversarial-verification`](skills/adversarial-verification/SKILL.md) | es | conceptual | 2026-12-02 | 2026-12-02 | 2027-12-02 | ✅ vigente |
 | [`agy`](skills/agy/SKILL.md) | en | tooling | 2026-11-17 | 2026-11-17 | 2027-05-17 | ✅ vigente |
 | [`ai-usage-report`](skills/ai-usage-report/SKILL.md) | es | tooling | 2026-07-01 | 2026-11-07 | 2027-05-07 | ✅ vigente |
+| [`anti-fraud-design`](skills/anti-fraud-design/SKILL.md) | es | conceptual | 2026-12-28 | 2026-12-28 | 2027-12-28 | ✅ vigente |
 | [`anti-slop-pipeline`](skills/anti-slop-pipeline/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-27 | 2027-06-27 | ✅ vigente |
 | [`architecture-fitness-functions`](skills/architecture-fitness-functions/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`autonomy-tiers`](skills/autonomy-tiers/SKILL.md) | es | tooling | 2026-12-09 | 2026-12-09 | 2027-06-09 | ✅ vigente |
@@ -67,6 +68,15 @@ Siguen la rama upstream: `git submodule update --remote` (o el PR mensual de Dep
 
 | Skill | Stack | Upstream | Rama | Commit fijado | Fecha del commit | Licencia | Revisar antes de | Estado |
 |---|---|---|---|---|---|---|---|---|
+| [`security-audit`](external/cloudflare-security-audit/skills/security-audit/SKILL.md) | general | [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) | main | `c1c8a8c` | 2026-09-14 | MIT | 2027-02-07 | ✅ vigente |
+| [`netlify-config`](external/netlify-context-and-tools/skills/netlify-config/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
+| [`netlify-deploy`](external/netlify-context-and-tools/skills/netlify-deploy/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
+| [`netlify-functions`](external/netlify-context-and-tools/skills/netlify-functions/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
+| [`vercel-react-best-practices`](external/vercel-agent-skills/skills/react-best-practices/SKILL.md) | react | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `5a37a63` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
+| [`web-design-guidelines`](external/vercel-agent-skills/skills/web-design-guidelines/SKILL.md) | react | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `5a37a63` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
+| [`supabase`](external/supabase-agent-skills/skills/supabase/SKILL.md) | supabase | [supabase/agent-skills](https://github.com/supabase/agent-skills) | main | `c9be0e9` | 2026-10-02 | MIT | 2027-02-07 | ✅ vigente |
+| [`supabase-postgres-best-practices`](external/supabase-agent-skills/skills/supabase-postgres-best-practices/SKILL.md) | supabase | [supabase/agent-skills](https://github.com/supabase/agent-skills) | main | `c9be0e9` | 2026-10-02 | MIT | 2027-02-07 | ✅ vigente |
+| [`deploy-to-vercel`](external/vercel-agent-skills/skills/deploy-to-vercel/SKILL.md) | vercel | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `5a37a63` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
 
 ## Paquetes de la comunidad (`catalog/community.yaml`)
 

@@ -52,6 +52,7 @@ dev-ai-toolkit/
 │   ├── pic-lab-sim/                  # simular prácticas PIC (gputils/SDCC) y armar el informe (references/)
 │   ├── qlora-fine-tuning-guardrails/ # QLoRA/LoRA sin colapso de dataset sintético y sizing de contexto (assets/)
 │   ├── autonomy-tiers/               # tiers de autonomía L0–L9, perfiles P0–P3 y carril de modelos (references/)
+│   ├── anti-fraud-design/           # diseño/revisión antifraude para productos públicos: garantías, holds, confianza, pagos, custodia (references/ + evals/)
 │   ├── project-inception/            # ideación → documentación fundacional (references/templates.md)
 │   ├── deployment-cost-expert/      # precios en references/pricing-snapshot.md (fecha por fila)
 │   ├── executive-summary-cloud/
