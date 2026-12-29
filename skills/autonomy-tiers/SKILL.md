@@ -3,9 +3,9 @@ name: autonomy-tiers
 description: "Clasificación determinista de tareas por riesgo (L0–L9) y perfil operativo (P0–P3), con contrato de evidencia, revisión y carril de modelo free-first, más un bucle de aprendizaje sobre ledger. Usar cuando el usuario pregunte qué tier, autonomía o revisión necesita una tarea; cómo repartir modelos y cuotas entre proyectos; o cómo convertir rechazos de revisión en gates."
 metadata:
   added: "2026-12-09"
-  updated: "2026-12-09"
-  review-by: "2027-06-09"
-  volatility: "tooling"
+  updated: "2026-12-28"
+  review-by: "2027-03-28"
+  volatility: "pricing"
   status: "active"
   lang: "es"
   origin: "own"

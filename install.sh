@@ -27,7 +27,13 @@
 # standalone/ no se enlaza: esos skills se instalan aparte (ver su README).
 set -euo pipefail
 
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_SOURCE="${BASH_SOURCE[0]}"
+while [[ -L "$_SOURCE" ]]; do
+  _DIR="$(cd -P "$(dirname "$_SOURCE")" && pwd)"
+  _SOURCE="$(readlink "$_SOURCE")"
+  [[ "$_SOURCE" != /* ]] && _SOURCE="$_DIR/$_SOURCE"
+done
+REPO_DIR="$(cd -P "$(dirname "$_SOURCE")" && pwd)"
 BASE="$HOME/.claude"
 WITH_VENDOR=1
 WITH_EXTERNAL=1
@@ -45,8 +51,13 @@ while (( $# )); do
     --no-external) WITH_EXTERNAL=0 ;;
     --dry-run)     DRY_RUN=1 ;;
     --list-stacks) LIST_STACKS=1 ;;
-    --stack)       shift; STACK_ARG="${1:-}" ;;
-    --stack=*)     STACK_ARG="${1#--stack=}" ;;
+    --stack)
+      shift
+      [[ $# -gt 0 && -n "$1" && "$1" != -* ]] || { echo "Error: --stack requiere un valor (auto|supabase,netlify,vercel,react)." >&2; exit 2; }
+      STACK_ARG="$1" ;;
+    --stack=*)
+      STACK_ARG="${1#--stack=}"
+      [[ -n "$STACK_ARG" ]] || { echo "Error: --stack requiere un valor (auto|supabase,netlify,vercel,react)." >&2; exit 2; } ;;
     -h|--help)     sed -n '2,27p' "$0"; exit 0 ;;
     *) echo "Opción desconocida: $1" >&2; exit 2 ;;
   esac
@@ -70,15 +81,46 @@ external_entries() {
   done
 }
 
+# Lista los nombres de dependencias declarados en package.json (no palabras clave ni scripts).
+pkg_deps() {
+  [[ -f package.json ]] || return 0
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - <<'PY'
+import json
+try:
+    data = json.load(open("package.json", encoding="utf-8"))
+except Exception:
+    raise SystemExit(0)
+for section in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+    deps = data.get(section)
+    if isinstance(deps, dict):
+        for name in deps:
+            print(name)
+PY
+  else
+    grep -oE '"[^"]+"[[:space:]]*:' package.json | sed -E 's/^"([^"]+)".*/\1/' || true
+  fi
+}
+
+py_has_dep() {  # py_has_dep <name>: busca en requirements.txt / pyproject.toml
+  local name="$1"
+  local re="[\"']?${name}([<>=!~ ;\[]|[\"']|$)"
+  local files=()
+  [[ -f requirements.txt ]] && files+=(requirements.txt)
+  [[ -f pyproject.toml ]] && files+=(pyproject.toml)
+  (( ${#files[@]} )) || return 1
+  grep -qiE "$re" "${files[@]}"
+}
+
 # Detecta stacks en el directorio actual (el proyecto donde corres el script).
 detect_stacks() {
-  local found=()
-  local pkg=""; [[ -f package.json ]] && pkg="$(cat package.json)"
-  if [[ -f supabase/config.toml ]] || grep -q '"@supabase/' <<<"$pkg" \
-     || grep -qsi '^supabase' requirements.txt pyproject.toml 2>/dev/null; then found+=(supabase); fi
-  if [[ -f netlify.toml || -d .netlify ]] || grep -q '"netlify-cli"\|"@netlify/' <<<"$pkg"; then found+=(netlify); fi
-  if [[ -f vercel.json || -d .vercel ]] || grep -q '"vercel"' <<<"$pkg"; then found+=(vercel); fi
-  if grep -q '"react"' <<<"$pkg"; then found+=(react); fi
+  local found=() deps
+  deps="$(pkg_deps)"
+  if [[ -f supabase/config.toml ]] || grep -q '^@supabase/' <<<"$deps" \
+     || py_has_dep supabase; then found+=(supabase); fi
+  if [[ -f netlify.toml || -d .netlify ]] || grep -qE '^(netlify-cli|netlify|@netlify/)' <<<"$deps"; then found+=(netlify); fi
+  if [[ -f vercel.json || -d .vercel ]] || grep -qxF 'vercel' <<<"$deps"; then found+=(vercel); fi
+  if grep -qxF 'react' <<<"$deps"; then found+=(react); fi
   (IFS=,; echo "${found[*]:-}")
 }
 
@@ -87,6 +129,21 @@ if (( LIST_STACKS )); then
   external_entries | awk -F'\t' '$3!="general"{s[$3]=s[$3] "  - " $2 "  (" $1 ")\n"} END{for(k in s) printf "\n[%s]\n%s", k, s[k]}'
   echo ""; echo "Uso: ./install.sh --project --stack auto   |   --stack supabase,netlify,vercel,react"
   exit 0
+fi
+
+if [[ -n "$STACK_ARG" && "$STACK_ARG" != "auto" ]]; then
+  STACK_ARG="$(printf '%s' "$STACK_ARG" | tr -d '[:space:]')"
+  IFS=',' read -r -a _stacks_req <<< "$STACK_ARG"
+  _stacks_known="$(external_entries | awk -F'\t' '$3!="general"{print $3}' | sort -u | paste -sd, -)"
+  for _s in "${_stacks_req[@]}"; do
+    if [[ -z "$_s" ]]; then
+      echo "Error: --stack contiene un valor vacío." >&2; exit 2
+    fi
+    if [[ ",$_stacks_known," != *",$_s,"* ]]; then
+      echo "Error: stack desconocido '$_s'. Disponibles: ${_stacks_known:-ninguno}." >&2
+      exit 2
+    fi
+  done
 fi
 
 STACKS="general"
@@ -116,6 +173,10 @@ link() {  # link <origen> <destino> <etiqueta>
   local src="$1" dest="$2" label="$3"
   if [[ -L "$dest" && "$(readlink "$dest")" == "$src" ]]; then
     echo "  [OK]   $label ya enlazado"; ok=$((ok + 1)); return
+  fi
+  if [[ -L "$dest" && ! -e "$dest" ]]; then
+    echo "  [WARN] $label: '$dest' es un enlace roto → $(readlink "$dest"). Repáralo con 'ln -sfn <origen> $dest' o elimínalo; se omite."
+    skipped=$((skipped + 1)); return
   fi
   if [[ -e "$dest" || -L "$dest" ]]; then
     echo "  [WARN] $label: ya existe '$dest' (no apunta a este repo). Se omite."
@@ -197,10 +258,16 @@ fi
 
 if (( ! STACK_ONLY )); then
   echo ""; echo "adapters/claude-code/agents/"
+  agents_found=0
   for agent in "$REPO_DIR"/adapters/claude-code/agents/*.md; do
+    [[ -f "$agent" ]] || continue
+    agents_found=$((agents_found + 1))
     name="$(basename "$agent")"
     link "$agent" "$BASE/agents/$name" "agent ${name%.md}"
   done
+  if (( agents_found == 0 )); then
+    echo "  [WARN] no se encontraron agentes en $REPO_DIR/adapters/claude-code/agents/ (¿instalación corrupta?)" >&2
+  fi
 fi
 
 echo ""

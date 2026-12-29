@@ -154,5 +154,42 @@ check "rust: ignora target/private_test.rs" lacks "$OUT" "private_test.rs"
 check "rust: audita src/main.rs con 0 mocks y aserciones" contains "$OUT" '| `rust-crate/src/main.rs` | 0 | 1 | no | OK |'
 check "rust: solo audita un archivo" contains "$OUT" "Resumen: 1 archivo(s) auditados"
 
+
+# --- 8. Untracked files, subdirectories, assert.equal, unreadable files and leading zeros.
+(
+  cd "$REPO"
+  cat > tests/untracked.test.ts <<'EOF2'
+jest.mock("a"); jest.mock("b"); jest.mock("c"); jest.mock("d"); jest.mock("e"); jest.mock("f");
+it("x", () => { expect(1).toBe(1); });
+EOF2
+)
+run_audit "$REPO" --base HEAD~1 --strict
+check "untracked: included in --base" contains "$OUT" "tests/untracked.test.ts"
+check "untracked: exits 1 in strict" test "$CODE" -eq 1
+run_audit "$REPO/tests" --base HEAD~1 --strict
+check "subdir: reports path relative to cwd" contains "$OUT" "new.test.ts"
+check "subdir: exits 1 in strict" test "$CODE" -eq 1
+
+cat > "$FIX/tests/assert_equal.test.ts" <<'EOF2'
+jest.mock("a"); jest.mock("b"); jest.mock("c");
+it("x", () => { assert.equal(1, 1); assert.equal(2, 2); assert.equal(3, 3); });
+EOF2
+run_audit "$FIX" --strict tests/assert_equal.test.ts
+check "assert.equal is counted as assertion" contains "$OUT" '| `tests/assert_equal.test.ts` | 3 | 3 | no | OK |'
+check "assert.equal: not flagged" test "$CODE" -eq 0
+run_audit "$FIX" --max-mocks 08 tests/assert_equal.test.ts
+check "leading-zero --max-mocks: exits 0" test "$CODE" -eq 0
+
+if (( EUID != 0 )); then
+  echo 'expect(1).toBe(1);' > "$FIX/tests/unreadable.test.ts"
+  chmod 000 "$FIX/tests/unreadable.test.ts"
+  run_audit "$FIX" --strict tests/unreadable.test.ts
+  check "unreadable file: marked and fails strict" contains "$OUT" "UNREADABLE"
+  check "unreadable file: exits 1 in strict" test "$CODE" -eq 1
+  chmod 644 "$FIX/tests/unreadable.test.ts"
+else
+  echo "SKIP: unreadable file case (running as root)"
+fi
+
 echo "mock_audit_test: $passed passed, $failed failed"
 (( failed == 0 ))

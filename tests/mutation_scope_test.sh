@@ -151,5 +151,43 @@ run_in "$REPO_TS" -h
 check "ayuda: sale con 0" test "$CODE" -eq 0
 check "ayuda: muestra uso" contains "$OUT" "mutation-scope.sh"
 
+
+# --- 7. Untracked files, subdirectories, invalid regex and unscoped --run.
+REPO_NEW="$WORK/untracked-repo"
+init_repo "$REPO_NEW"
+echo '{"devDependencies":{"@stryker-mutator/core":"1.0.0"}}' > "$REPO_NEW/package.json"
+mkdir -p "$REPO_NEW/src/payments"
+echo "export const pay = 1;" > "$REPO_NEW/src/payments/pay.ts"
+(cd "$REPO_NEW" && git add . && git -c user.name=t -c user.email=t@t commit -q -m "base")
+echo "export const neu = 1;" > "$REPO_NEW/src/payments/untracked.ts"
+run_in "$REPO_NEW" --base HEAD
+check "untracked: includes new production file" contains "$OUT" "src/payments/untracked.ts"
+check "untracked: exits 0" test "$CODE" -eq 0
+run_in "$REPO_NEW/src" --base HEAD --tool stryker
+check "subdir: reports path relative to cwd" contains "$OUT" "payments/untracked.ts"
+check "subdir: exits 0" test "$CODE" -eq 0
+run_in "$REPO_NEW" --base HEAD --include '['
+check "invalid --include regex: exits 2" test "$CODE" -eq 2
+check "invalid --include regex: explains" contains "$ERR" "expresión regular válida"
+
+REPO_MUT="$WORK/mutmut-reject"
+init_repo "$REPO_MUT"
+printf '[tool.mutmut]\nsource_paths = ["app.py"]\n' > "$REPO_MUT/pyproject.toml"
+echo "def f(): return 1" > "$REPO_MUT/app.py"
+(cd "$REPO_MUT" && git add . && git -c user.name=t -c user.email=t@t commit -q -m "py")
+run_in "$REPO_MUT" --base HEAD~1 --run
+check "mutmut --run: rejects unscoped run" test "$CODE" -eq 2
+check "mutmut --run: explains" contains "$ERR" "no permite acotar"
+
+REPO_GRADLE="$WORK/gradle-pitest"
+init_repo "$REPO_GRADLE"
+echo "plugins { id 'info.solidsoft.pitest' }" > "$REPO_GRADLE/build.gradle"
+mkdir -p "$REPO_GRADLE/src/main/java/demo"
+echo "class A {}" > "$REPO_GRADLE/src/main/java/demo/A.java"
+(cd "$REPO_GRADLE" && git add . && git -c user.name=t -c user.email=t@t commit -q -m "gradle")
+run_in "$REPO_GRADLE" --base HEAD~1 --run
+check "gradle pitest --run: rejects unscoped run" test "$CODE" -eq 2
+check "gradle pitest --run: explains" contains "$ERR" "no recibe el alcance"
+
 echo "mutation_scope_test: $passed passed, $failed failed"
 (( failed == 0 ))

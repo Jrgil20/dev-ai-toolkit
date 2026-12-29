@@ -2,9 +2,18 @@
 """
 Automated Multi-Turn Conversational Healthcheck
 Enforces Gate 5 of the qlora-fine-tuning-guardrails skill.
+
+Checks, per run:
+- 5 consecutive turns against the endpoint with the full history sent each time.
+- Non-empty answers.
+- Lexical diversity (unique words / total words) >= --min-diversity (default 0.45).
+- Average generation throughput >= --min-speed words/s (default 15).
+- Absence of looping: no 3-word sequence exceeds 30% of all 3-grams.
+Semantic memory of earlier turns is not judged automatically; inspect the transcript.
 """
 import argparse
 import json
+import re
 import sys
 import time
 import urllib.request
@@ -21,7 +30,10 @@ TEST_DIALOGUE = [
 def parse_args():
     parser = argparse.ArgumentParser(description="Multi-turn E2E conversational QA test for inference endpoints.")
     parser.add_argument("--url", default="http://127.0.0.1:8090/v1/chat/completions", help="Endpoint URL (default: http://127.0.0.1:8090/v1/chat/completions)")
-    parser.add_argument("--model", default="maestro-yiyo", help="Model alias name")
+    parser.add_argument("--model", default="local-model", help="Model alias served by the endpoint (default: local-model)")
+    parser.add_argument("--min-diversity", type=float, default=0.45, help="Minimum unique-word ratio (default: 0.45)")
+    parser.add_argument("--min-speed", type=float, default=15.0, help="Minimum average throughput in words/s (default: 15)")
+    parser.add_argument("--timeout", type=float, default=30.0, help="Per-request timeout in seconds (default: 30)")
     return parser.parse_args()
 
 def main():
@@ -34,6 +46,7 @@ def main():
     history = []
     total_tokens = 0
     total_time = 0.0
+    assistant_msgs = []
 
     for i, user_msg in enumerate(TEST_DIALOGUE, 1):
         print(f"\n[Turn {i}/5] User: {user_msg}")
@@ -54,7 +67,7 @@ def main():
 
         t0 = time.time()
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with urllib.request.urlopen(req, timeout=args.timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except Exception as e:
             print(f"❌ Connection or Inference Error: {e}")
@@ -63,6 +76,7 @@ def main():
 
         bot_msg = data["choices"][0]["message"]["content"].strip()
         history.append({"role": "assistant", "content": bot_msg})
+        assistant_msgs.append(bot_msg)
 
         tokens = len(bot_msg.split())
         total_tokens += tokens
@@ -76,15 +90,35 @@ def main():
             print("❌ FAILED: Bot returned empty or truncated response.")
             sys.exit(2)
 
-    # Diversity audit across conversation
-    all_words = " ".join([m["content"] for m in history if m["role"] == "assistant"]).lower().split()
-    unique_ratio = len(set(all_words)) / len(all_words) if all_words else 0
-    print("\n" + "=" * 60)
-    print(f"📊 SUMMARY: 5 turns completed in {total_time:.2f}s ({total_tokens} total words)")
-    print(f"🔤 Lexical Diversity: {unique_ratio:.1%} unique words (Threshold: > 35%)")
+    avg_speed = total_tokens / total_time if total_time > 0 else 0
 
-    if unique_ratio < 0.35:
-        print("❌ FAILED: Response diversity too low (model is looping / repeating phrases).")
+    # Diversity audit across the conversation
+    words = re.findall(r"\w+", " ".join(assistant_msgs).lower())
+    unique_ratio = len(set(words)) / len(words) if words else 0
+
+    # Loop audit: share of the most repeated 3-word sequence
+    shingles = [tuple(words[i:i + 3]) for i in range(max(0, len(words) - 2))]
+    top_share = 0.0
+    if shingles:
+        from collections import Counter
+        top_share = Counter(shingles).most_common(1)[0][1] / len(shingles)
+
+    print("\n" + "=" * 60)
+    print(f"📊 SUMMARY: 5 turns completed in {total_time:.2f}s ({total_tokens} total words, {avg_speed:.1f} words/s)")
+    print(f"🔤 Lexical Diversity: {unique_ratio:.1%} unique words (minimum: {args.min_diversity:.0%})")
+    print(f"🔁 Top 3-word sequence share: {top_share:.1%} (maximum: 30%)")
+
+    failed = False
+    if unique_ratio < args.min_diversity:
+        print(f"❌ FAILED: Response diversity too low (model is looping / repeating phrases): {unique_ratio:.1%} < {args.min_diversity:.0%}.")
+        failed = True
+    if avg_speed < args.min_speed:
+        print(f"❌ FAILED: Throughput too low: {avg_speed:.1f} words/s < {args.min_speed:.1f} words/s.")
+        failed = True
+    if top_share > 0.30:
+        print(f"❌ FAILED: Repeated 3-word sequence covers {top_share:.1%} of the conversation (looping).")
+        failed = True
+    if failed:
         sys.exit(3)
 
     print("✅ E2E MULTI-TURN HEALTHCHECK PASSED!")

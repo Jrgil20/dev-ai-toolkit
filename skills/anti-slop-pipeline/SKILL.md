@@ -3,8 +3,8 @@ name: anti-slop-pipeline
 description: "Marco de trabajo y pipeline de verificación anti-AI-slop en 4 capas (cheapest-first) que orquesta reglas estáticas y de arquitectura, revisión IA con análisis de impacto fuera del diff, Property-Based Testing + Mutation Testing incremental, pruebas de integración reales, verificación adversarial y métricas empíricas. Usar cuando el usuario quiera montar un pipeline anti-slop, orquestar verificaciones por capas o adoptar rigor determinista sin frenar la velocidad."
 metadata:
   added: "2026-12-02"
-  updated: "2026-12-27"
-  review-by: "2027-06-27"
+  updated: "2026-12-28"
+  review-by: "2027-06-28"
   volatility: "tooling"
   status: "active"
   lang: "es"
@@ -45,38 +45,17 @@ Ver comandos concretos por capa y stack en `references/layer-catalog.md` y una c
 2. **Bucle de autocorrección del agente durante desarrollo.**
    - Tras cada edición significativa, el agente corre solo Capa 1:
      ```bash
-     bash skills/anti-slop-pipeline/scripts/verify-pipeline.sh --max-layer 1
+     bash "$SKILL_DIR/scripts/verify-pipeline.sh --max-layer 1
      ```
    - En cambios rutinarios, ejecuta Capa 1 al 100 % y muestreo estocástico auditable en capas ≥ 2 para evitar complacencia y ahorro de tiempo:
      ```bash
-     bash skills/anti-slop-pipeline/scripts/verify-pipeline.sh --sample 50 --log .verify-history.tsv
+     bash "$SKILL_DIR/scripts/verify-pipeline.sh --sample 50 --log .verify-history.tsv
      ```
    - En dominio crítico (`auth`, `pagos`, `permisos`, contratos públicos) y en CI de PR, corre el pipeline al 100 % sin muestreo:
      ```bash
-     bash skills/anti-slop-pipeline/scripts/verify-pipeline.sh --log .verify-history.tsv
+     bash "$SKILL_DIR/scripts/verify-pipeline.sh --log .verify-history.tsv
      ```
    - **Regla no negociable:** el agente nunca edita `verify-pipeline.conf`, baja umbrales ni modifica archivos bloqueados en `.oracle-lock` para obtener verde.
-
-## Muestreo estocástico anti-complacencia (Ley de Goodhart)
-
-Si el agente implementador conoce de antemano exactamente qué checks fijos se ejecutarán, tiende a optimizar solo para pasar esas comprobaciones en lugar de asegurar el dominio. Para romper la complacencia sin perder determinismo:
-
-- **Capa 1 nunca se muestrea:** tipos, límites de capas, Semgrep y `.oracle-lock` corren siempre al 100 % (cuestan segundos y protegen la arquitectura base).
-- **Muestreo auditable en capas ≥ 2 (`--sample` + `--seed`):** en corridas locales rutinarias, `verify-pipeline.sh --sample 50` selecciona al azar al menos un check por capa ≥ 2 e imprime `SEED: <valor>` para que cualquier fallo sorpresa sea 100 % reproducible con `--sample 50 --seed <valor>`.
-- **Oráculos *holdout*:** ejecuta auditorías adversariales o suites de muestreo *después* de que el implementador declare "listo", sin exponer esos tests durante la implementación.
-- **Exhaustividad obligatoria:** cambios en dominio crítico y CI de PR corren al 100 % sin `--sample`.
-3. **Ejecutar análisis de impacto fuera del diff (Capa 2).** Cuando no hay una herramienta externa de grafo en CI:
-   - Lista los símbolos públicos/exportados modificados en el diff (`git diff origin/main...HEAD`).
-   - Busca todos sus *callers* fuera de los archivos del diff con `grep`/`rg`.
-   - Revisa cada *caller* afectado buscando contratos rotos, manejo silencioso de errores o cambios de semántica usando `code-review`.
-4. **Conectar puntos de ejecución.**
-   - **Git `pre-commit`:** Capa 1 (`--max-layer 1`).
-   - **Git `pre-push`:** Capas 1 a 3 (`--max-layer 3`).
-   - **CI (Pull Request):** Capas 1 a 4 completas.
-5. **Revisión humana enfocada al oráculo.** Una vez que el embudo pasa en verde, la revisión humana se concentra exclusivamente en dos preguntas:
-   1. **¿Es este el cambio correcto de negocio?**
-   2. **¿Los contratos y propiedades reflejan exactamente lo que se pidió?**
-6. **Adoptar con efecto trinquete (*ratchet*).** No montes las 4 capas de golpe en un repo heredado; sigue el plan progresivo de la semana 1 en `references/adoption-ratchet.md`.
 
 ## Plantilla de salida
 
@@ -101,3 +80,28 @@ Si el agente implementador conoce de antemano exactamente qué checks fijos se e
 - [ ] ¿Es este el cambio correcto de negocio?
 - [ ] ¿Los contratos y propiedades reflejan lo solicitado?
 ```
+
+## Rutas de scripts
+
+En los ejemplos, `SKILL_DIR` es la carpeta donde está instalado este skill (por ejemplo `~/.claude/skills/<nombre>` o `skills/<nombre>` en este repo).
+
+## Muestreo estocástico anti-complacencia (Ley de Goodhart)
+
+Si el agente implementador conoce de antemano exactamente qué checks fijos se ejecutarán, tiende a optimizar solo para pasar esas comprobaciones en lugar de asegurar el dominio. Para romper la complacencia sin perder determinismo:
+
+- **Capa 1 nunca se muestrea:** tipos, límites de capas, Semgrep y `.oracle-lock` corren siempre al 100 % (cuestan segundos y protegen la arquitectura base).
+- **Muestreo auditable en capas ≥ 2 (`--sample` + `--seed`):** en corridas locales rutinarias, `verify-pipeline.sh --sample 50` selecciona al azar al menos un check por capa ≥ 2 e imprime `SEED: <valor>` para que cualquier fallo sorpresa sea 100 % reproducible con `--sample 50 --seed <valor>`.
+- **Oráculos *holdout*:** ejecuta auditorías adversariales o suites de muestreo *después* de que el implementador declare "listo", sin exponer esos tests durante la implementación.
+- **Exhaustividad obligatoria:** cambios en dominio crítico y CI de PR corren al 100 % sin `--sample`.
+3. **Ejecutar análisis de impacto fuera del diff (Capa 2).** Cuando no hay una herramienta externa de grafo en CI:
+   - Lista los símbolos públicos/exportados modificados en el diff (`git diff origin/main...HEAD`).
+   - Busca todos sus *callers* fuera de los archivos del diff con `grep`/`rg`.
+   - Revisa cada *caller* afectado buscando contratos rotos, manejo silencioso de errores o cambios de semántica usando `code-review`.
+4. **Conectar puntos de ejecución.**
+   - **Git `pre-commit`:** Capa 1 (`--max-layer 1`).
+   - **Git `pre-push`:** Capas 1 a 3 (`--max-layer 3`).
+   - **CI (Pull Request):** Capas 1 a 4 completas.
+5. **Revisión humana enfocada al oráculo.** Una vez que el embudo pasa en verde, la revisión humana se concentra exclusivamente en dos preguntas:
+   1. **¿Es este el cambio correcto de negocio?**
+   2. **¿Los contratos y propiedades reflejan exactamente lo que se pidió?**
+6. **Adoptar con efecto trinquete (*ratchet*).** No montes las 4 capas de golpe en un repo heredado; sigue el plan progresivo de la semana 1 en `references/adoption-ratchet.md`.

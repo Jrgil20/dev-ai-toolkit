@@ -3,8 +3,8 @@ name: log-papercut
 description: "Registra fricción real de herramientas y flujos de trabajo (comando roto, flag inexistente, salida 0 con error, resultado silenciosamente vacío) como un reporte estructurado y versionado en papercuts/, con workaround y fix propuesto. Usar cuando una herramienta falla, cuando el usuario pide «registra un papercut» o «anota esta fricción», cuando aparece un workaround que oculta un defecto, o cuando un comando no se comporta como dice su ayuda."
 metadata:
   added: "2026-12-02"
-  updated: "2026-12-02"
-  review-by: "2027-06-02"
+  updated: "2026-12-28"
+  review-by: "2027-06-28"
   volatility: "tooling"
   status: "active"
   lang: "es"
@@ -31,7 +31,7 @@ Un **papercut** es una fricción pequeña y reproducible: la herramienta no hace
 4. **Redactar un título de una frase** en términos observables: «`catch-rate.sh` sale 0 con ledger vacío», no «el script está mal».
 5. **Crear el reporte** con el script:
    ```bash
-   bash skills/log-papercut/scripts/papercut.sh \
+   bash "$SKILL_DIR/scripts/papercut.sh \
      --skill verification-metrics \
      --title "catch-rate.sh sale 0 con ledger vacío" \
      --expected "Sale 2 y explica que el ledger está vacío" \
@@ -46,7 +46,7 @@ Un **papercut** es una fricción pequeña y reproducible: la herramienta no hace
 
 ## Recuperación de errores (si algo falla)
 
-- **Exit 2:** falta `--skill`/`--title` o un valor es inválido. Ejecuta `bash skills/log-papercut/scripts/papercut.sh --help` y corrige el argumento.
+- **Exit 2:** falta `--skill`/`--title` o un valor es inválido. Ejecuta `bash "$SKILL_DIR/scripts/papercut.sh --help` y corrige el argumento.
 - **Exit 1 con «ya existe»:** dos reportes con el mismo título en el mismo segundo. Espera un segundo o ajusta el título; nunca borres el archivo existente.
 - **Skill inválido:** usa solo minúsculas ASCII, números y guiones; debe ser el skill o la herramienta afectada, no el proyecto donde ocurrió.
 - **Sin permiso de escritura:** repite con `--dir <ruta escribible>` y mueve el archivo al repo después.
@@ -67,3 +67,7 @@ Un **papercut** es una fricción pequeña y reproducible: la herramienta no hace
 - En un circuito de evaluación, el runner exporta `PAPERCUTS_ROOT` al directorio temporal
   del caso; no pases `--dir` ni sobrescribas esa variable, o el reporte caerá en el repo real.
 - Ciclo de triage, estados y qué no incluir: [`papercuts/README.md`](../../papercuts/README.md).
+
+## Rutas de scripts
+
+En los ejemplos, `SKILL_DIR` es la carpeta donde está instalado este skill (por ejemplo `~/.claude/skills/<nombre>` o `skills/<nombre>` en este repo).

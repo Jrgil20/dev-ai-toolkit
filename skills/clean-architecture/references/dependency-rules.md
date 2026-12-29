@@ -4,14 +4,16 @@ Referencia de auditoría. Cargar solo durante revisiones de arquitectura.
 
 ## Cómo detectar mecánicamente
 
-Busca imports prohibidos con grep sobre cada capa (ajusta rutas al proyecto):
+Estos `grep` son una **heurística** de primer filtro, no un oráculo: no resuelven alias, reexportaciones, imports dinámicos ni dependencias transitivas, y pueden dar falsos positivos y negativos. Para reglas bloqueantes en CI usa `../architecture-fitness-functions/SKILL.md` (dependency-cruiser, import-linter, ArchUnit, Semgrep).
+
+Busca imports prohibidos sobre cada capa (ajusta rutas y extensiones al proyecto):
 
 ```bash
 # Domain importando hacia afuera (debe dar 0 resultados)
-grep -rnE "from (application|adapters|infrastructure)|import (sqlalchemy|fastapi|requests|boto3|prisma)" src/domain/
+grep -rnE "(from[[:space:]]+['\"](@/)?(application|adapters|infrastructure|infra|presentation|ui)(/|['\"])|from[[:space:]]+(\./|\.\./)+(application|adapters|infrastructure|infra|presentation|ui)|from[[:space:]]+[A-Za-z0-9_.]*\.(application|adapters|infrastructure|infra|presentation|ui)\b|from[[:space:]]+(sqlalchemy|fastapi|requests|boto3|prisma|django|flask)\b|import[[:space:]]+(sqlalchemy|fastapi|requests|boto3|prisma|django|flask)\b)" src/domain/
 
 # Application importando infraestructura (debe dar 0 resultados)
-grep -rnE "from (adapters|infrastructure)|import (sqlalchemy|fastapi|requests)" src/application/
+grep -rnE "(from[[:space:]]+['\"](@/)?(adapters|infrastructure|infra|presentation|ui)(/|['\"])|from[[:space:]]+(\./|\.\./)+(adapters|infrastructure|infra|presentation|ui)|from[[:space:]]+[A-Za-z0-9_.]*\.(adapters|infrastructure|infra|presentation|ui)\b|from[[:space:]]+(sqlalchemy|fastapi|requests|django|flask)\b|import[[:space:]]+(sqlalchemy|fastapi|requests|django|flask)\b)" src/application/
 ```
 
 ## Catálogo de violaciones frecuentes

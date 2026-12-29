@@ -3,8 +3,8 @@ name: ai-usage-report
 description: Genera reportes estandarizados de uso de IA (AI Usage Report) en Markdown y los registra en el directorio ai-usage/ del proyecto. Usar siempre que el usuario mencione "ai-usage", "reporte de IA", "registro de uso de IA", "AI usage report", "documenta el uso de Claude/Copilot/Gemini/GPT", "registra esta sesión", comparta una conversación pidiendo resumen de uso, o al cerrar una sesión de trabajo asistida por IA cuyo uso deba quedar trazado. Acepta datos manuales, una conversación completa o una mezcla de ambos.
 metadata:
   added: "2026-07-01"
-  updated: "2026-11-07"
-  review-by: "2027-05-07"
+  updated: "2026-12-28"
+  review-by: "2027-06-28"
   volatility: "tooling"
   status: "active"
   lang: "es"
@@ -42,7 +42,7 @@ Archivo: `ai-usage/YYYY-MM-DD-<slug-de-la-tarea>.md`
 # AI Usage Report: [tarea]
 
 - **Fecha**: YYYY-MM-DD
-- **Autor humano responsable**: @Jrgil20
+- **Autor humano responsable**: [tu usuario]
 - **Herramienta(s)**: [Claude web | Claude Code | GitHub Copilot | Cursor | ...]
 - **Modelo(s)**: [identificador exacto si se conoce, si no "No especificado"]
 - **Proyecto/Contexto**: [repo o asignación]

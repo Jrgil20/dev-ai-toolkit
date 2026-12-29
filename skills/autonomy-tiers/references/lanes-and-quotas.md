@@ -1,9 +1,9 @@
 # Carriles y cuotas
 
-## 1. Inventario real (verificado 2026-12-09)
+## 1. Inventario real (verificado 2026-12-09; disponibilidad a re-verificar)
 
 - `opencode` v2.4.3; `agy` 1.5.27; `claude` CLI ausente; sin inferencia local.
-- **Makers free (cuota 0):** `opencode/subq-savant-1.4-free` (especialista en contexto/primera revisión, **promocional hasta 13-dic-2026**), `opencode/mimo-v2.6-flash-free`, `opencode/nemotron-3.5-lightning-free`, `opencode/deepseek-v4.1-flash-free`.
+- **Makers free (cuota 0):** `opencode/subq-savant-1.4-free` (especialista en contexto/primera revisión, **promoción hasta 13-dic-2026, vencida**; disponibilidad actual [NO VERIFICADO], verificar con `opencode models`), `opencode/mimo-v2.6-flash-free`, `opencode/nemotron-3.5-lightning-free`, `opencode/deepseek-v4.1-flash-free`.
 - **OpenCode Go ($10):** `deepseek-v4.1-flash`, `kimi-k3`, `kimi-k3.1-pro`, `gpt-6-luna`, `glm-5.4`, `grok-4.7`, `qwen4-max`, `claude-haiku-5-5`.
 - **agy / Google One ($20):** `gemini-4-neon-*`, `gemini-4-hydrogen-*`, `gemini-4-carbon-*`, `claude-opus-5-5-*`, `claude-sonnet-5-5-*`.
 - `agy usage --json` expone ventanas de 5 h y semanales.
@@ -42,7 +42,7 @@
 
 - Agotamiento → `waiting_on_quota` hasta `resets_at + 30s`. Nunca auto-escalada de carril.
 - **Volatilidad de free:** los modelos promocionales (“limited time”) se tratan como efímeros: fallback automático ante 429/5xx/retiro, sin estado, y degradación a Mimo/Nemotron si la aceptación cae por debajo del 70%.
-- **SubQ Savant:** promo hasta 13-dic-2026; ~500 mensajes/día reportados, no “∞” de throughput. Timeout 120 s + 1 reintento + fallback; 5–10× más lento que GPT-6 y con tool calling intermitente. No es maker universal ni veredicto único.
+- **SubQ Savant:** promoción vencida el 13-dic-2026 (disponibilidad actual [NO VERIFICADO]: verificar con `opencode models`); ~500 mensajes/día reportados, no “∞” de throughput. Timeout 120 s + 1 reintento + fallback; 5–10× más lento que GPT-6 y con tool calling intermitente. No es maker universal ni veredicto único.
 - Concurrencia 1 por CLI; `agy` en tandas y con el binario oficial.
 - Modelo por sesión completa, no por turno: cambiar de modelo destruye el caché de prompts (59–90% de ahorro).
 - Pico OpenCode Go: DeepSeek 2× lun–vie 01:00–04:00 y 06:00–10:00 UTC. En pico: makers free o diferir.

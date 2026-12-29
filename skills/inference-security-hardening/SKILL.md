@@ -8,8 +8,8 @@ description: >-
   context windows, or hardening model output rendering.
 metadata:
   added: "2026-10-22"
-  updated: "2026-10-22"
-  review-by: "2027-04-22"
+  updated: "2026-12-28"
+  review-by: "2027-06-28"
   volatility: "tooling"
   status: "active"
   lang: "en"
@@ -71,10 +71,11 @@ When evaluating a local inference service, model wrapper, or VLM endpoint, verif
    # ❌ VULNERABLE:
    prompt = f"User asks: {user_query}. Note: {client_notes}"
 
-   # ✅ HARDENED:
+   # ✅ HARDENED (delimiters are a semantic aid, NOT a security boundary:
+   # escape/serialize untrusted text and strip occurrences of the closing tags):
    prompt = (
        f"{SYSTEM_GUARDRAILS}\n\n"
-       f"<untrusted_client_metadata>\n{client_notes}\n</untrusted_client_metadata>\n\n"
+       f"<untrusted_client_metadata>\n{escape(truncate(client_notes))}\n</untrusted_client_metadata>\n\n"
        f"<user_query>\n{user_query}\n</user_query>"
    )
    ```
@@ -86,7 +87,7 @@ When evaluating a local inference service, model wrapper, or VLM endpoint, verif
 **Root Cause**: Modern autonomous agents (e.g. OpenCode, OpenHands, Cline) emit extensive system instructions, tool schemas, and environment contexts (~7.5k–8k tokens on turn 1). Launching models with default or low context windows (e.g. `-c 4096`) triggers immediate API errors and service outages.
 
 1. **Inference Context Dimensioning**:
-   - For interactive chat only: `-c 4096` to `-c 8192` is adequate.
+   - For interactive chat only: `-c 8192` is the practical floor (multiply by `-np` slots; see `qlora-fine-tuning-guardrails` Gate 4).
    - For agentic tool-calling workflows: specify at least `-c 32768` (or model context maximum).
 2. **VRAM Calculation & Verification**:
    Calculate KV cache footprint before deployment:
@@ -126,3 +127,7 @@ Before certifying a local or edge inference deployment as hardened:
 - [ ] Context limits match the operational profile (agents vs casual conversationalists).
 - [ ] Client interfaces use safe DOM rendering (`textContent` or strict sanitization).
 - [ ] Debug mode is disabled and inference backends are protected from untrusted network access.
+
+## Referencias
+
+- [Casos de testbench](references/testbench-cases.md)

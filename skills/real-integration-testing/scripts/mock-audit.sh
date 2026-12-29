@@ -57,6 +57,7 @@ if [[ ! "$MAX_MOCKS" =~ ^[0-9]+$ ]]; then
   echo "Error: --max-mocks debe ser un entero no negativo (recibido: '$MAX_MOCKS')." >&2
   exit 2
 fi
+MAX_MOCKS=$((10#$MAX_MOCKS))
 
 is_test_file() {
   local f="$1"
@@ -105,7 +106,12 @@ elif [[ -n "$BASE" ]]; then
   while IFS= read -r f; do
     [[ -n "$f" && -f "$f" ]] || continue
     is_test_file "$f" && FILES+=("$f")
-  done < <(git -c core.quotePath=false diff --name-only --diff-filter=AMR "$MERGE_BASE")
+  done < <(
+    {
+      git -c core.quotePath=false diff --relative --name-only --diff-filter=AMR "$MERGE_BASE" || true
+      git -c core.quotePath=false ls-files --others --exclude-standard
+    } | awk 'NF && !seen[$0]++'
+  )
 else
   if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     echo "Error: indica archivos como argumento o ejecuta dentro de un repositorio git." >&2
@@ -114,7 +120,12 @@ else
   while IFS= read -r f; do
     [[ -n "$f" && -f "$f" ]] || continue
     is_test_file "$f" && FILES+=("$f")
-  done < <(git -c core.quotePath=false ls-files)
+  done < <(
+    {
+      git -c core.quotePath=false ls-files
+      git -c core.quotePath=false ls-files --others --exclude-standard
+    } | awk 'NF && !seen[$0]++'
+  )
 fi
 
 if (( ${#FILES[@]} == 0 )); then
@@ -123,7 +134,7 @@ if (( ${#FILES[@]} == 0 )); then
 fi
 
 MOCK_RE='jest\.mock\(|vi\.mock\(|jest\.fn\(|vi\.fn\(|jest\.spyOn\(|vi\.spyOn\(|sinon\.stub\(|sinon\.mock\(|mockResolvedValue|mockReturnValue|mock\.patch|@patch\(|MagicMock\(|AsyncMock\(|\bMock\(|mocker\.patch|Mockito\.mock\(|@Mock\b|@MockBean\b|@MockitoBean\b|mockk\(|new Mock<|Substitute\.For<|gomock\.NewController'
-ASSERT_RE='\bexpect\(|\bassertThat\(|\bassert_eq!|\bassert_ne!|\bassert!|\bmatches!|\bprop_assert|\bAssert\.|\brequire\.[A-Z]|\bassert\.[A-Z]|\bassert[A-Z][A-Za-z0-9_]*\(|\bassert[[:space:]]'
+ASSERT_RE='\bexpect\(|\bassertThat\(|\bassert_eq!|\bassert_ne!|\bassert!|\bmatches!|\bprop_assert|\bAssert\.|\brequire\.[A-Z]|\bassert\.[A-Za-z_$]|\bassert[A-Z][A-Za-z0-9_]*\(|\bassert[[:space:]]'
 
 printf '| Archivo | Mocks | Aserciones | Testcontainers | Estado |\n'
 printf '|---|---:|---:|---|---|\n'
@@ -132,9 +143,16 @@ flagged=0
 tc_count=0
 
 for f in "${FILES[@]}"; do
+  if [[ ! -r "$f" ]]; then
+    printf '| `%s` | - | - | - | UNREADABLE |\n' "$f"
+    flagged=$((flagged + 1))
+    continue
+  fi
   cleaned="$(grep -Ev '^[[:space:]]*(//|#|/\*|\*|import[[:space:]]|from[[:space:]])' "$f" || true)"
   mocks="$({ printf '%s\n' "$cleaned" | grep -Eo "$MOCK_RE" || true; } | wc -l | tr -d ' ')"
   asserts="$({ printf '%s\n' "$cleaned" | grep -Eo "$ASSERT_RE" || true; } | wc -l | tr -d ' ')"
+  mocks=$((10#$mocks))
+  asserts=$((10#$asserts))
   if grep -iEq 'testcontainers' "$f"; then
     tc="si"
     tc_count=$((tc_count + 1))

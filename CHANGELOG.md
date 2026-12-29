@@ -2,6 +2,32 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-28 — Auditoría integral (Claude Opus 5.6) y correcciones
+
+### Agregado
+- `docs/audits/2026-12-28-auditoria-claude-opus-5.6.md`: informe de la auditoría integral (Claude Opus 5.6, modo Standard de Perplexity Computer; `main` en `43ae1e6`; 0 críticos, 9 altos, 34 medios, 31 bajos).
+- `README.md`: sección «Auditoría» (modelo, fecha y enlace), `tests/` y `odd/` en el árbol, fila de `HKUDS/CLI-Anything` en la tabla de comunidad.
+- `tests/qlora_guardrails_test.sh` y `tests/install_test.sh`: pruebas para los arreglos de QLoRA e `install.sh`.
+- `scripts/toolkit.py`: `catalog --check` para verificar sincronía sin escribir.
+
+### Corregido
+- `standalone/ai-first-security-auditor/scripts/recon_audit.sh`: `npm audit` sobre copia de manifiestos, entorno limpio y registry oficial; detecta `postgresql://` y `using (true)` en minúsculas; sin `npm` el scan queda incompleto (exit 2); secretos enmascarados.
+- `skills/qlora-fine-tuning-guardrails`: `audit_dataset.py` cuenta todas las respuestas y exige respuestas útiles; `e2e_healthcheck.py` aplica diversidad ≥ 0,45, velocidad ≥ 15 palabras/s y detección de bucles; `--host 127.0.0.1` y tamaños de contexto alineados con `inference-security-hardening`.
+- `skills/secure-ssh-tunnels`: sin `fuser -k` sobre puertos ajenos; bind explícito `127.0.0.1`; plantillas con marcadores y sin `KexAlgorithms` global.
+- `skills/opencode/scripts/opencode-run.sh`: `--gate` incompatible con `-w/--worktree`; `--auto=*` y `--auto` tras `--` respetan la exigencia de worktree.
+- `skills/mutation-testing/scripts/mutation-scope.sh`: incluye archivos sin `git add`, rutas relativas desde subdirectorios, valida `--include` y rechaza `--run` sin alcance (mutmut/Gradle).
+- `skills/real-integration-testing/scripts/mock-audit.sh`: incluye archivos sin seguimiento, rutas relativas, cuenta `assert.equal`, marca ilegibles, evita octal con ceros iniciales.
+- `skills/clean-architecture/references/dependency-rules.md`: grep ampliado (alias, relativos, `sqlalchemy.orm`, etc.) y presentado como heurística con enlace a `architecture-fitness-functions`.
+- `skills/anti-slop-pipeline/scripts/verify-pipeline.sh`: falla con 0 checks ejecutados y usa `bash -o pipefail`.
+- `skills/adversarial-verification/scripts/oracle-lock.sh`: exige cabecera y al menos una entrada; rechaza symlinks.
+- `scripts/eval_kit.py`: `--fail-on-miss` falla ante errores; timeout mata el grupo de procesos.
+- `install.sh`: `--stack` valida valor y stacks, recorta espacios, detecta dependencias reales (no palabras clave), resuelve su ruta real vía symlink, avisa de enlaces rotos y comprueba agentes.
+- `scripts/toolkit.py`/`scripts/skill_usage.py`: YAML inválido reportado con archivo; `catalog` no escribe con errores; hook acepta `plugin:skill`; `--source` validado.
+- Skills y referencias: fechas/IDs actualizados (`agy`, `autonomy-tiers`, `deployment-cost-expert`, `executive-summary-cloud`, `ai-usage-report`, `test-strategy`, `file-organization`, `frontend-anti-slop-audit`, `anti-fraud-design`, `inference-security-hardening`), `SKILL_DIR` en ejemplos de scripts, enlace `testbench-cases.md`, precedencia NO-GO/PENDIENTE y demás ajustes de la auditoría.
+- `CI` (`.github/workflows/skills-health.yml`): corre todos los `tests/*_test.sh` y `catalog --check`. `AGENTS.md` propaga el fallo del bucle de tests.
+- `vendor/design-doc-mermaid/SOURCE.md`: una sola fecha de sincronización; `docs/maintenance.md` documenta la excepción de licencia declarada solo en README.
+- `git`: retirado bytecode versionado; `.gitignore` cubre `__pycache__/` y `*.pyc`.
+
 ## 2026-12-28 — Skill `anti-fraud-design` para sistemas públicos
 
 ### Agregado

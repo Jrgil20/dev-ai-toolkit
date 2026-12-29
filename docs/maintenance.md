@@ -80,7 +80,7 @@ rsync -a --delete --exclude SOURCE.md --exclude LICENSE-UPSTREAM \
 Luego en `SOURCE.md`: `upstream-commit`, `upstream-commit-date`, `upstream-version`, `synced` (hoy) y `review-by` (hoy + 3 meses). Si modificas una copia, pon `modified: "yes"` y describe el cambio (requisito de Apache-2.0 y buena práctica en MIT).
 
 Reglas de licencia para vendorizar:
-- MIT / Apache-2.0: permitido, con `SOURCE.md` + texto de licencia upstream.
+- MIT / Apache-2.0: permitido, con `SOURCE.md` + texto de licencia upstream. Si el upstream declara la licencia solo en su README (sin archivo LICENSE), documéntalo en `SOURCE.md` y conserva el enlace al README/commit.
 - CC-BY-SA, GPL u otras share-alike/copyleft: **no** se copian; solo se enlazan en `catalog/community.yaml`.
 - Sin licencia declarada: no se copian.
 

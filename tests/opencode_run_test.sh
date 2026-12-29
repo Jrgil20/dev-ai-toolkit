@@ -144,6 +144,13 @@ check "--auto with -w exits 0" [ "$CODE" -eq 0 ]
 check "--auto with -w forwards flags" grep -qF -- "--auto -w fix-auth edit files" <<<"$OUT"
 run OPENCODE_ALLOW_AUTO_IN_PLACE=1 -- --auto "edit files"
 check "--auto with opt-in exits 0" [ "$CODE" -eq 0 ]
+run -- --auto=fix-auth "edit files"
+check "--auto=slug without worktree exits 64" [ "$CODE" -eq 64 ]
+run -- -- --auto "edit files"
+check "-- --auto without worktree exits 64" [ "$CODE" -eq 64 ]
+run -- -w fix-auth -- --auto "edit files"
+check "-- --auto with worktree exits 0" [ "$CODE" -eq 0 ]
+check "-- forwarded with --auto" grep -qF -- "-w fix-auth -- --auto edit files" <<<"$OUT"
 
 # OPENCODE_SERVER injects --server unless caller overrides with --standalone or --server.
 run OPENCODE_SERVER=http://127.0.0.1:4096 -- "hi"
@@ -162,6 +169,9 @@ check "passing --gate logs PASSED" grep -qF "gate PASSED" <<<"$ERR"
 run -- --dir "$WORK/repo" --gate "echo boom; exit 2" "hi"
 check "failing --gate exits 68" [ "$CODE" -eq 68 ]
 check "failing --gate includes output" grep -qF "boom" <<<"$ERR"
+run -- -w fix-auth --gate "true" "hi"
+check "--gate with -w exits 64" [ "$CODE" -eq 64 ]
+check "--gate with -w explains the risk" grep -qF "cannot be combined" <<<"$ERR"
 
 # Timeout kills hung opencode (skip with OPENCODE_TEST_FAST=1).
 if [ "${OPENCODE_TEST_FAST:-0}" != 1 ]; then

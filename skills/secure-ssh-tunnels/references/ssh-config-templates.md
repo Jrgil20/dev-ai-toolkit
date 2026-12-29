@@ -11,8 +11,8 @@ Add this block to your local `~/.ssh/config` (`chmod 600 ~/.ssh/config`):
 ```ssh-config
 # Host alias for AI compute node
 Host dgx-spark
-    HostName 192.168.6.35
-    User ucab-spark1
+    HostName <remote-ip-or-host>
+    User <remote-user>
     Port 22
     IdentityFile ~/.ssh/id_ed25519
     IdentitiesOnly yes
@@ -56,13 +56,13 @@ When the AI cluster is isolated behind a VPN or bastion jump host:
 ```ssh-config
 Host bastion-gateway
     HostName bastion.example.com
-    User devops
+    User <user>
     IdentityFile ~/.ssh/id_ed25519
     IdentitiesOnly yes
 
 Host dgx-private
-    HostName 10.0.1.50
-    User ucab-spark1
+    HostName <private-ip>
+    User <remote-user>
     ProxyJump bastion-gateway
     IdentityFile ~/.ssh/id_ed25519
     LocalForward 127.0.0.1:8080 127.0.0.1:8080
@@ -76,12 +76,13 @@ Host dgx-private
 
 ## 3. Cryptographic Hardening Settings
 
-For compliance and security auditing, restrict allowed key exchanges, ciphers, and MACs:
+For compliance and security auditing, prefer modern algorithms without restricting the key-exchange list globally:
 
 ```ssh-config
 Host *
-    KexAlgorithms curve25519-sha256@libssh.org,diffie-hellman-group16-sha512
     Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com
     MACs hmac-sha2-512-etm@openssh.com
     HashKnownHosts yes
 ```
+
+Do not set `KexAlgorithms` under `Host *`: a global list can break connections to servers that do not offer those algorithms. If you must pin it, scope it to a dedicated `Host` block after checking `ssh -Q kex` and the server's supported list.

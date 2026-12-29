@@ -361,6 +361,23 @@ check "error de proveedor: incluye el motivo" contains "$OUT" "ProviderAuthError
 check "error de proveedor: mensaje accionable" contains "$ERR" "todos los casos"
 check "error de proveedor: no dice que no disparó" lacks "$OUT" "❌ miss"
 
+# --- 17b. --fail-on-miss también falla con errores parciales
+make_run_tree "$WORK/mixed-tree"
+cat > "$WORK/mixed-tree/evals/demo-skill/triggers.yaml" <<'EOF'
+must_trigger:
+  - "FAKE-NAME revisa este código"
+  - "FAKE-RAWINPUT revisa este otro diff"
+  - "FAKE-ERROR revisa este módulo"
+must_not_trigger:
+  - "FAKE-NONE escribe el README del repo"
+  - "FAKE-OTHER prepara el commit"
+notes: "Fixture de error parcial."
+EOF
+run_eval run demo-skill --root "$WORK/mixed-tree" --out -
+check "mixed errors sin flag: sale 0" test "$CODE" -eq 0
+run_eval run demo-skill --root "$WORK/mixed-tree" --out - --fail-on-miss
+check "mixed errors con --fail-on-miss: sale 1" test "$CODE" -eq 1
+
 # --- 18. Sin eventos JSONL también es error, no «no disparó»
 make_tree "$WORK/noevents-tree"
 cat > "$WORK/noevents-tree/evals/demo-skill/triggers.yaml" <<'EOF'

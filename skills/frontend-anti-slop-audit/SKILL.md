@@ -3,8 +3,8 @@ name: frontend-anti-slop-audit
 description: "Auditoría y corrección anti-AI-slop para interfaces frontend y UX en 5 pilares (hit targets y semántica, estados de carga y red, feedback y resiliencia, accesibilidad y layout móvil, y densidad de texto/microcopy anti-verborrea). Usar cuando el usuario pida auditar una app web generada con IA, detectar patrones de AI slop en UI/UX, mejorar microcopy, hit targets, skeletons, resiliencia de formularios o crear un PR de limpieza frontend."
 metadata:
   added: "2026-12-27"
-  updated: "2026-12-27"
-  review-by: "2027-12-27"
+  updated: "2026-12-28"
+  review-by: "2027-12-28"
   volatility: "conceptual"
   status: "active"
   lang: "es"
@@ -18,6 +18,8 @@ Guía operativa para detectar y corregir patrones de código web generado por IA
 **Jerarquía de prioridades:** Funcionalidad > Seguridad > Design System existente > Estética anti-slop.
 
 ## Reglas de ejecución
+
+Si el pedido es **solo auditar**, entrega el reporte sin editar archivos ni crear ramas/PR. Si pide corregir (o el alcance lo incluye):
 
 1. **Rama dedicada.** Crear una rama desde `main` (por ejemplo `fix/anti-ai-slop-audit`).
 2. **Inspección previa.** Revisar estructura, framework, librería de UI, manejo de estado/fetching y scripts de `package.json` antes de editar.
@@ -74,4 +76,4 @@ Guía operativa para detectar y corregir patrones de código web generado por IA
 1. **Resumen ejecutivo** de los problemas detectados y decisiones deliberadas (qué se omitió y por qué).
 2. **Tabla por archivo modificado:** **Archivo** | **Síntoma de AI-slop detectado** | **Cambio aplicado** | **Impacto**.
 3. **Resultado de validaciones** (`lint`, `typecheck`, `test`, `build`).
-4. **Commits atómicos** y **URL del PR** creado hacia `main`.
+4. **Commits atómicos** y **URL del PR** creado hacia `main` (solo si el pedido incluyó corregir).

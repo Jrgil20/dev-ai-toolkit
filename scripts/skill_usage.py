@@ -39,6 +39,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+SOURCE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
 TRIGGERS = ("auto", "manual")
 DEFAULT_DAYS = 30
 STATE_FILE = "usage.jsonl"
@@ -117,6 +118,16 @@ def skill_from_hook(data) -> str | None:
     return None
 
 
+def normalize_skill(value) -> str | None:
+    """Acepta 'plugin:skill' (se queda con el nombre) y rechaza lo que no cumple NAME_RE."""
+    if not isinstance(value, str):
+        return None
+    name = value.strip()
+    if ":" in name:
+        name = name.rsplit(":", 1)[-1].strip()
+    return name if NAME_RE.fullmatch(name) else None
+
+
 def slurp_stdin() -> str:
     try:
         return sys.stdin.read()
@@ -134,8 +145,10 @@ def log_from_hook(args) -> int:
             data = json.loads(raw)
         except (json.JSONDecodeError, ValueError):
             return 0
-        skill = skill_from_hook(data)
-        if not skill or not NAME_RE.fullmatch(skill):
+        skill = normalize_skill(skill_from_hook(data))
+        if not skill:
+            return 0
+        if not SOURCE_RE.fullmatch(args.source or ""):
             return 0
         trigger = args.trigger or "auto"
         record = {
@@ -159,6 +172,10 @@ def log_manual(args) -> int:
     if not NAME_RE.fullmatch(skill):
         print(f"error: nombre de skill inválido: {skill!r} "
               "(debe cumplir ^[a-z0-9]+(-[a-z0-9]+)*$)", file=sys.stderr)
+        return 2
+    if not SOURCE_RE.fullmatch(args.source or ""):
+        print(f"error: --source inválido: {args.source!r} "
+              "(solo letras, dígitos, '.', '_' y '-', hasta 40; sin rutas ni espacios)", file=sys.stderr)
         return 2
     record = {
         "ts": iso_utc(utc_now()),

@@ -9,36 +9,36 @@
 | Skill | Idioma | Volatilidad | Agregado | Actualizado | Revisar antes de | Estado |
 |---|---|---|---|---|---|---|
 | [`adb-device-testing`](skills/adb-device-testing/SKILL.md) | es | tooling | 2026-11-08 | 2026-11-08 | 2027-05-08 | ✅ vigente |
-| [`adversarial-verification`](skills/adversarial-verification/SKILL.md) | es | conceptual | 2026-12-02 | 2026-12-02 | 2027-12-02 | ✅ vigente |
-| [`agy`](skills/agy/SKILL.md) | en | tooling | 2026-11-17 | 2026-11-17 | 2027-05-17 | ✅ vigente |
-| [`ai-usage-report`](skills/ai-usage-report/SKILL.md) | es | tooling | 2026-07-01 | 2026-11-07 | 2027-05-07 | ✅ vigente |
+| [`adversarial-verification`](skills/adversarial-verification/SKILL.md) | es | conceptual | 2026-12-02 | 2026-12-28 | 2027-12-28 | ✅ vigente |
+| [`agy`](skills/agy/SKILL.md) | en | tooling | 2026-11-17 | 2026-12-28 | 2027-06-28 | ✅ vigente |
+| [`ai-usage-report`](skills/ai-usage-report/SKILL.md) | es | tooling | 2026-07-01 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 | [`anti-fraud-design`](skills/anti-fraud-design/SKILL.md) | es | conceptual | 2026-12-28 | 2026-12-28 | 2027-12-28 | ✅ vigente |
-| [`anti-slop-pipeline`](skills/anti-slop-pipeline/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-27 | 2027-06-27 | ✅ vigente |
+| [`anti-slop-pipeline`](skills/anti-slop-pipeline/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 | [`architecture-fitness-functions`](skills/architecture-fitness-functions/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
-| [`autonomy-tiers`](skills/autonomy-tiers/SKILL.md) | es | tooling | 2026-12-09 | 2026-12-09 | 2027-06-09 | ✅ vigente |
+| [`autonomy-tiers`](skills/autonomy-tiers/SKILL.md) | es | pricing | 2026-12-09 | 2026-12-28 | 2027-03-28 | ✅ vigente |
 | [`blackbox-telemetry`](skills/blackbox-telemetry/SKILL.md) | es | tooling | 2026-12-19 | 2026-12-20 | 2027-06-20 | ✅ vigente |
-| [`clean-architecture`](skills/clean-architecture/SKILL.md) | es | conceptual | 2026-07-01 | 2026-07-01 | 2027-07-01 | ✅ vigente |
+| [`clean-architecture`](skills/clean-architecture/SKILL.md) | es | conceptual | 2026-07-01 | 2026-12-28 | 2027-12-28 | ✅ vigente |
 | [`cli-anything`](skills/cli-anything/SKILL.md) | en | tooling | 2026-12-20 | 2026-12-20 | 2027-06-20 | ✅ vigente |
 | [`code-review`](skills/code-review/SKILL.md) | es | conceptual | 2026-07-01 | 2026-07-01 | 2027-07-01 | ✅ vigente |
 | [`commit-and-pr`](skills/commit-and-pr/SKILL.md) | es | conceptual | 2026-07-01 | 2026-07-01 | 2027-07-01 | ✅ vigente |
 | [`ddd-patterns`](skills/ddd-patterns/SKILL.md) | es | conceptual | 2026-07-01 | 2026-07-01 | 2027-07-01 | ✅ vigente |
-| [`deployment-cost-expert`](skills/deployment-cost-expert/SKILL.md) | es | pricing | 2026-11-07 | 2026-11-07 | 2027-02-07 | ✅ vigente |
-| [`executive-summary-cloud`](skills/executive-summary-cloud/SKILL.md) | es | conceptual | 2026-11-07 | 2026-11-07 | 2027-11-07 | ✅ vigente |
-| [`file-organization`](skills/file-organization/SKILL.md) | es | tooling | 2026-12-03 | 2026-12-03 | 2027-06-03 | ✅ vigente |
-| [`frontend-anti-slop-audit`](skills/frontend-anti-slop-audit/SKILL.md) | es | conceptual | 2026-12-27 | 2026-12-27 | 2027-12-27 | ✅ vigente |
-| [`inference-security-hardening`](skills/inference-security-hardening/SKILL.md) | en | tooling | 2026-10-22 | 2026-10-22 | 2027-04-22 | ✅ vigente |
-| [`log-papercut`](skills/log-papercut/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
-| [`mutation-testing`](skills/mutation-testing/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
-| [`opencode`](skills/opencode/SKILL.md) | en | tooling | 2026-12-01 | 2026-12-02 | 2027-06-02 | ✅ vigente |
+| [`deployment-cost-expert`](skills/deployment-cost-expert/SKILL.md) | es | pricing | 2026-11-07 | 2026-12-28 | 2027-03-28 | ✅ vigente |
+| [`executive-summary-cloud`](skills/executive-summary-cloud/SKILL.md) | es | conceptual | 2026-11-07 | 2026-12-28 | 2027-12-28 | ✅ vigente |
+| [`file-organization`](skills/file-organization/SKILL.md) | es | tooling | 2026-12-03 | 2026-12-28 | 2027-06-28 | ✅ vigente |
+| [`frontend-anti-slop-audit`](skills/frontend-anti-slop-audit/SKILL.md) | es | conceptual | 2026-12-27 | 2026-12-28 | 2027-12-28 | ✅ vigente |
+| [`inference-security-hardening`](skills/inference-security-hardening/SKILL.md) | en | tooling | 2026-10-22 | 2026-12-28 | 2027-06-28 | ✅ vigente |
+| [`log-papercut`](skills/log-papercut/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-28 | 2027-06-28 | ✅ vigente |
+| [`mutation-testing`](skills/mutation-testing/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-28 | 2027-06-28 | ✅ vigente |
+| [`opencode`](skills/opencode/SKILL.md) | en | tooling | 2026-12-01 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 | [`pic-lab-sim`](skills/pic-lab-sim/SKILL.md) | es | tooling | 2026-12-06 | 2026-12-06 | 2027-06-06 | ✅ vigente |
 | [`project-inception`](skills/project-inception/SKILL.md) | es | conceptual | 2026-11-07 | 2026-12-02 | 2027-12-02 | ✅ vigente |
 | [`property-based-testing`](skills/property-based-testing/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
-| [`qlora-fine-tuning-guardrails`](skills/qlora-fine-tuning-guardrails/SKILL.md) | en | tooling | 2026-11-12 | 2026-11-12 | 2027-05-12 | ✅ vigente |
-| [`real-integration-testing`](skills/real-integration-testing/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-20 | 2027-06-20 | ✅ vigente |
-| [`secure-ssh-tunnels`](skills/secure-ssh-tunnels/SKILL.md) | en | tooling | 2026-10-22 | 2026-10-22 | 2027-04-22 | ✅ vigente |
+| [`qlora-fine-tuning-guardrails`](skills/qlora-fine-tuning-guardrails/SKILL.md) | en | tooling | 2026-11-12 | 2026-12-28 | 2027-06-28 | ✅ vigente |
+| [`real-integration-testing`](skills/real-integration-testing/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-28 | 2027-06-28 | ✅ vigente |
+| [`secure-ssh-tunnels`](skills/secure-ssh-tunnels/SKILL.md) | en | tooling | 2026-10-22 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 | [`tech-docs`](skills/tech-docs/SKILL.md) | es | conceptual | 2026-07-01 | 2026-07-01 | 2027-07-01 | ✅ vigente |
-| [`test-strategy`](skills/test-strategy/SKILL.md) | es | conceptual | 2026-07-01 | 2026-12-02 | 2027-12-02 | ✅ vigente |
-| [`verification-metrics`](skills/verification-metrics/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
+| [`test-strategy`](skills/test-strategy/SKILL.md) | es | conceptual | 2026-07-01 | 2026-12-28 | 2027-12-28 | ✅ vigente |
+| [`verification-metrics`](skills/verification-metrics/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 
 ## Skills autocontenidos (`standalone/`)
 
@@ -46,7 +46,7 @@ Se instalan aparte (submódulo o copia manual); `install.sh` no los enlaza.
 
 | Skill | Idioma | Volatilidad | Agregado | Actualizado | Revisar antes de | Estado |
 |---|---|---|---|---|---|---|
-| [`ai-first-security-auditor`](standalone/ai-first-security-auditor/SKILL.md) | en | tooling | 2026-10-13 | 2026-11-08 | 2027-04-14 | ✅ vigente |
+| [`ai-first-security-auditor`](standalone/ai-first-security-auditor/SKILL.md) | en | tooling | 2026-10-13 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 
 ## Skills de terceros copiados (`vendor/`)
 

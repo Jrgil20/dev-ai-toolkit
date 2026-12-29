@@ -21,15 +21,12 @@ Could not request local forwarding.
    ss -tlpn | grep ':8080'
    ```
 2. **If an old SSH tunnel is lingering in the background**:
-   Kill only that specific port's listener:
-   ```bash
-   fuser -k 8080/tcp
-   ```
-3. **If multiple zombie SSH instances exist**:
+   Confirm the listener is your own ssh process, then stop only that process:
    ```bash
    pgrep -af "ssh.*-L.*8080"
    pkill -f "ssh.*-L.*8080"
    ```
+   Do not use `fuser -k 8080/tcp` unless you verified the PID belongs to your tunnel: it can kill an unrelated service bound to that port.
 
 ---
 
@@ -42,7 +39,8 @@ Warning: remote port forwarding failed for listen_port 8082
 
 ### Root Causes
 1. **Remote Port Occupied**: The target port on the remote AI server is already in use by another service.
-   - Run on remote: `fuser -k 8082/tcp`
+   - Identify the owner first: `ss -ltnp 'sport = :8082'` (or `sudo lsof -iTCP:8082 -sTCP:LISTEN`).
+   - Do **not** run `fuser -k 8082/tcp` blindly: it can kill an unrelated service. Stop only your own previous tunnel (`pkill -f 'ssh.*-R.*8082'`) or choose another free remote port (e.g. `-R 127.0.0.1:8083:127.0.0.1:8082`).
 2. **`GatewayPorts` Configuration**:
    By default, OpenSSH server binds remote forwards to `127.0.0.1` only. If other processes on the remote machine cannot access the port, verify `/etc/ssh/sshd_config` on the server:
    ```text

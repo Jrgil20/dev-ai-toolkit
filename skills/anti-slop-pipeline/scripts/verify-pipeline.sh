@@ -244,6 +244,7 @@ PY
 failed_layer=0
 failed_in_layer=0
 total_in_layer=0
+TOTAL_EXECUTED=0
 
 for current_layer in "${SELECTED_LAYERS[@]}"; do
   layer_indices=()
@@ -284,16 +285,17 @@ for current_layer in "${SELECTED_LAYERS[@]}"; do
     fi
 
     executed_in_layer=$((executed_in_layer + 1))
+    TOTAL_EXECUTED=$((TOTAL_EXECUTED + 1))
     cmd="${CMDS[$idx]}"
     out_file="$TMP_DIR/check_${idx}.log"
     start_s=$SECONDS
 
     set +e
     if [[ -n "$TIMEOUT_SEC" && "$HAS_TIMEOUT" -eq 1 ]]; then
-      timeout "$TIMEOUT_SEC" bash -c "$cmd" >"$out_file" 2>&1
+      timeout "$TIMEOUT_SEC" bash -o pipefail -c "$cmd" >"$out_file" 2>&1
       rc=$?
     else
-      bash -c "$cmd" >"$out_file" 2>&1
+      bash -o pipefail -c "$cmd" >"$out_file" 2>&1
       rc=$?
     fi
     set -e
@@ -326,6 +328,11 @@ for current_layer in "${SELECTED_LAYERS[@]}"; do
     done
   fi
 done
+
+if (( TOTAL_EXECUTED == 0 )); then
+  echo "RESULTADO: FALLA (0 checks ejecutados: la selección de capas/checks está vacía)" >&2
+  exit 1
+fi
 
 if (( failed_layer > 0 )); then
   echo "RESULTADO: FALLA en capa ${failed_layer} (${failed_in_layer} de ${total_in_layer} checks fallaron)"

@@ -34,25 +34,16 @@ jobs:
         run: python3 scripts/eval_kit.py validate --strict
       - name: Verificar sintaxis de install.sh
         run: bash -n install.sh
-      - name: Probar recon_audit.sh
-        run: bash tests/recon_audit_test.sh
-      - name: Probar scripts anti-slop
+      - name: Comprobar CATALOG.md sincronizado
+        run: python3 scripts/toolkit.py catalog --check
+      - name: Ejecutar tests
         run: |
-          for t in \
-            tests/mutation_scope_test.sh \
-            tests/survivors_report_test.sh \
-            tests/fitness_rules_test.sh \
-            tests/oracle_lock_test.sh \
-            tests/mock_audit_test.sh \
-            tests/catch_rate_test.sh \
-            tests/rework_rate_test.sh \
-            tests/verify_pipeline_test.sh \
-            tests/skill_lint_test.sh \
-            tests/eval_kit_test.sh \
-            tests/skill_usage_test.sh \
-            tests/papercut_test.sh; do
-            bash "$t"
+          fail=0
+          for t in tests/*_test.sh; do
+            echo "== $t"
+            bash "$t" || fail=1
           done
+          exit "$fail"
 
   stale-report:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

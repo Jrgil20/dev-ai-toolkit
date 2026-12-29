@@ -113,13 +113,20 @@ case "$CMD" in
         exit 2
       fi
       norm="$(normalize_rel "$raw")"
-      if [[ -d "$norm" ]]; then
+      if [[ -L "$norm" ]]; then
+        echo "Error: no se permiten symlinks en el oráculo bloqueado: '$raw'." >&2
+        exit 2
+      elif [[ -d "$norm" ]]; then
         printf '%s\n' "$norm" >> "$TMP_DIRS"
         while IFS= read -r -d '' f; do
+          if [[ -L "$f" ]]; then
+            echo "Error: no se permiten symlinks en el oráculo bloqueado: '$f'." >&2
+            exit 2
+          fi
           fnorm="$(normalize_rel "$f")"
           [[ "$fnorm" == "$LOCK_FILE_NORM" ]] && continue
           printf '%s\n' "$fnorm" >> "$TMP_FILES"
-        done < <(find "$norm" -type f -print0)
+        done < <(find "$norm" \( -type f -o -type l \) -print0)
       elif [[ -f "$norm" ]]; then
         [[ "$norm" == "$LOCK_FILE_NORM" ]] && continue
         printf '%s\n' "$norm" >> "$TMP_FILES"
@@ -173,6 +180,10 @@ case "$CMD" in
     while IFS= read -r line || [[ -n "$line" ]]; do
       lineno=$((lineno + 1))
       [[ -z "$line" ]] && continue
+      if (( lineno == 1 )) && [[ "$line" != "# oracle-lock v1" ]]; then
+        echo "Error: manifiesto inválido: falta la cabecera '# oracle-lock v1' en '$LOCK_FILE'." >&2
+        exit 2
+      fi
       if [[ "$line" == "# dir: "* ]]; then
         LOCKED_DIRS+=("${line#\# dir: }")
         continue
@@ -192,9 +203,17 @@ case "$CMD" in
       EXPECTED_ORDER+=("$p")
     done < "$LOCK_FILE"
 
+    if (( ${#EXPECTED_ORDER[@]} == 0 )); then
+      echo "Error: manifiesto vacío: '$LOCK_FILE' no tiene archivos bloqueados." >&2
+      exit 2
+    fi
+
     issues=0
     for p in "${EXPECTED_ORDER[@]}"; do
-      if [[ ! -f "$p" ]]; then
+      if [[ -L "$p" ]]; then
+        echo "MODIFICADO (symlink no permitido): $p"
+        issues=$((issues + 1))
+      elif [[ ! -f "$p" ]]; then
         echo "FALTA: $p"
         issues=$((issues + 1))
       else
@@ -214,10 +233,18 @@ case "$CMD" in
       while IFS= read -r -d '' f; do
         fnorm="$(normalize_rel "$f")"
         [[ "$fnorm" == "$LOCK_FILE_NORM" ]] && continue
+        if [[ -L "$f" ]]; then
+          fnorm="SYMLINK:$fnorm"
+        fi
         printf '%s\n' "$fnorm" >> "$TMP_FOUND"
-      done < <(find "$d" -type f -print0)
+      done < <(find "$d" \( -type f -o -type l \) -print0)
       while IFS= read -r fnorm; do
         [[ -n "$fnorm" ]] || continue
+        if [[ "$fnorm" == SYMLINK:* ]]; then
+          echo "SYMLINK no permitido: ${fnorm#SYMLINK:}"
+          issues=$((issues + 1))
+          continue
+        fi
         if [[ -z "${EXPECTED[$fnorm]+x}" ]]; then
           echo "NUEVO: $fnorm"
           issues=$((issues + 1))

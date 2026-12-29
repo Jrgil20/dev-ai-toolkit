@@ -3,8 +3,8 @@ name: mutation-testing
 description: "Verificación de calidad real de tests mediante mutation testing incremental sobre el diff o el dominio crítico (Stryker, mutmut, PIT, cargo-mutants) para eliminar la ilusión del code coverage y detectar AI slop. Usar cuando el usuario pida mejorar la calidad de aserciones, medir mutation score, ejecutar pruebas de mutación, auditar tests generados por IA con alta cobertura pero baja verificación, o integrar la capa 3 del pipeline anti-slop."
 metadata:
   added: "2026-12-02"
-  updated: "2026-12-02"
-  review-by: "2027-06-02"
+  updated: "2026-12-28"
+  review-by: "2027-06-28"
   volatility: "tooling"
   status: "active"
   lang: "es"
@@ -30,8 +30,8 @@ Los estados `CompileError`, `RuntimeError`, `Ignored` y `Pending` no se cuentan 
 1. **Acotar el alcance.** Nunca ejecutes mutación sobre todo el repositorio en desarrollo diario. Limita la corrida al diff contra la rama base o al dominio crítico (pagos, cálculos, permisos, reglas de negocio) usando `--include <regex>`.
 2. **Detectar herramienta y preparar el comando.** Ejecuta `scripts/mutation-scope.sh` para obtener los archivos de producción modificados (excluyendo archivos de test) y el comando exacto para el stack del proyecto:
    ```bash
-   bash skills/mutation-testing/scripts/mutation-scope.sh --base origin/main
-   bash skills/mutation-testing/scripts/mutation-scope.sh --include 'pagos|auth|permisos' --run
+   bash "$SKILL_DIR/scripts/mutation-scope.sh --base origin/main
+   bash "$SKILL_DIR/scripts/mutation-scope.sh --include 'pagos|auth|permisos' --run
    ```
 3. **Extraer reporte de sobrevivientes.** Si la herramienta genera un reporte JSON en el esquema estándar `mutation-testing-elements` (como StrykerJS), procesa el archivo con `scripts/survivors-report.py`:
    ```bash
@@ -97,3 +97,7 @@ Los estados `CompileError`, `RuntimeError`, `Ignored` y `Pending` no se cuentan 
 - [ ] Tests agregados para matar sobrevivientes sin editar producción
 - [ ] Umbral trinquete actualizado si el score subió
 ```
+
+## Rutas de scripts
+
+En los ejemplos, `SKILL_DIR` es la carpeta donde está instalado este skill (por ejemplo `~/.claude/skills/<nombre>` o `skills/<nombre>` en este repo).

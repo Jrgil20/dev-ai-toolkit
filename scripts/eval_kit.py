@@ -33,6 +33,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -483,31 +484,43 @@ def run_case(skill: str, case_id: str, group: str, prompt: str,
     error: str | None = None
     proc_timeout = timeout + 15 if runner == "agy" else timeout
     try:
-        proc = subprocess.run(cmd, cwd=case_dir, capture_output=True, text=True,
-                              timeout=proc_timeout, env=env)
-    except subprocess.TimeoutExpired:
-        error = f"timeout de {timeout:g}s"
+        proc = subprocess.Popen(cmd, cwd=case_dir, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, env=env,
+                                start_new_session=True)
+        try:
+            out_text, err_text = proc.communicate(timeout=proc_timeout)
+        except subprocess.TimeoutExpired:
+            # Kill the whole process group so grandchildren do not survive the timeout.
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+            try:
+                proc.communicate(timeout=5)
+            except Exception:
+                pass
+            error = f"timeout de {timeout:g}s"
+        else:
+            if runner == "agy":
+                events, invoked = parse_agy_output(out_text)
+                error = describe_agy_error(events)
+            else:
+                events, invoked = parse_opencode_output(out_text)
+                error = describe_event_error(events)
+            if error is None and not events:
+                error = "sin eventos JSONL"
+                detail = (err_text or out_text).strip().splitlines()
+                if detail:
+                    error += f": {short(detail[-1])}"
+            if error is None and proc.returncode != 0:
+                error = f"{runner} salió con {proc.returncode}"
+                detail = (err_text or "").strip().splitlines()
+                if detail:
+                    error += f": {short(detail[-1])}"
     except FileNotFoundError:
         error = f"no se encontró el CLI '{runner}' en PATH"
     except OSError as exc:
         error = f"no se pudo ejecutar {runner}: {exc}"
-    else:
-        if runner == "agy":
-            events, invoked = parse_agy_output(proc.stdout)
-            error = describe_agy_error(events)
-        else:
-            events, invoked = parse_opencode_output(proc.stdout)
-            error = describe_event_error(events)
-        if error is None and not events:
-            error = "sin eventos JSONL"
-            detail = (proc.stderr or proc.stdout).strip().splitlines()
-            if detail:
-                error += f": {short(detail[-1])}"
-        if error is None and proc.returncode != 0:
-            error = f"{runner} salió con {proc.returncode}"
-            detail = (proc.stderr or "").strip().splitlines()
-            if detail:
-                error += f": {short(detail[-1])}"
     finally:
         shutil.rmtree(case_dir, ignore_errors=True)
     return CaseResult(case_id, group, prompt, sorted(invoked), error,
@@ -740,7 +753,7 @@ def cmd_run(root: Path, skill: str, model: str | None, which: str, timeout: floa
         print("ERROR: todos los casos fallaron como error (CLI, auth, región o "
               f"modelo). {hint}", file=sys.stderr)
         return 2
-    if fail_on_miss and any(case_state(r, skill) in ("miss", "false_positive")
+    if fail_on_miss and any(case_state(r, skill) in ("miss", "false_positive", "error")
                             for r in results):
         return 1
     return 0

@@ -3,8 +3,8 @@ name: ai-first-security-auditor
 description: Audit and remediate security vulnerabilities in AI-generated (vibe-coded or assistant-built) projects where security was relegated during rapid development. Use when the user asks to audit, harden, review, or fix security in AI-first codebases, MVPs, or TypeScript, Node.js, React, Expo, PostgreSQL, Supabase, and Docker stacks, providing a CVE and CWE Risk Matrix along with direct code remediation.
 metadata:
   added: "2026-10-13"
-  updated: "2026-11-08"
-  review-by: "2027-04-14"
+  updated: "2026-12-28"
+  review-by: "2027-06-28"
   volatility: "tooling"
   status: "active"
   lang: "en"
@@ -56,11 +56,11 @@ Use the following Markdown table structure:
 |---|---|---|---|---|---|
 | SEC-01 | Critical (P0) | `src/config/supabase.ts` | SUPABASE_SERVICE_ROLE_KEY bundled via EXPO_PUBLIC_ prefix | CWE-798 / API2:2023 | Migrated privileged calls to backend Edge Function; rotated key and restricted client to anon key with RLS |
 | SEC-02 | High (P1) | `supabase/migrations/01_init.sql` | Table orders missing Row Level Security; full read/write via PostgREST | CWE-284 / BOLA (API1:2023) | Enabled RLS and added strict auth.uid() = user_id policies for SELECT, INSERT, UPDATE |
-| SEC-03 | High (P1) | `package.json` (jsonwebtoken < 9.0.0) | Vulnerable dependency allowing signature verification bypass | CVE-2022-23529 | Upgraded jsonwebtoken to ^9.0.2 and pinned algorithm to RS256 |
+| SEC-03 | High (P1) | `package.json` (lodash < 4.17.21) | Vulnerable dependency allowing command injection via template | CVE-2021-23337 | Upgraded lodash to ^4.17.21 and removed dynamic templates on user input |
 
-### Step 4: Execute Direct Code Remediation
+### Step 4: Execute Direct Code Remediation (only when the user asks to fix)
 
-Operate in **Direct Remediation Mode** by default. Never stop at merely pointing out a flaw:
+If the request is an audit only, stop after Step 3 with the Risk Matrix and do not edit files. When the user asks to remediate, apply the fixes:
 
 - **Rewrite Vulnerable Code:** Provide the complete, drop-in replacement code for every vulnerable file identified in the Risk Matrix.
 - **Generate SQL Hardening Migrations:** When auditing Supabase or PostgreSQL schemas, write the complete SQL migration script (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY; CREATE POLICY ...`) to lock down every exposed table, view, and storage bucket.

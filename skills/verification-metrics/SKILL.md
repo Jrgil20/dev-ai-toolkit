@@ -3,8 +3,8 @@ name: verification-metrics
 description: "Medición empírica del rigor de verificación anti-slop mediante 4 métricas (mutation score en dominio, tasa de captura automática vs. humana, ratio de retrabajo/reverts en 7 días y tiempo de revisión enfocado al oráculo) con scripts reproducibles y ledger de escapes. Usar cuando el usuario quiera medir si el pipeline atrapa bugs antes de la revisión humana, detectar AI slop con datos o generar un reporte mensual de calidad."
 metadata:
   added: "2026-12-02"
-  updated: "2026-12-02"
-  review-by: "2027-06-02"
+  updated: "2026-12-28"
+  review-by: "2027-06-28"
   volatility: "tooling"
   status: "active"
   lang: "es"
@@ -29,7 +29,7 @@ Para dejar de evaluar la calidad "a ojo" y comprobar con datos si el rigor sube 
 1. **Mantener el ledger de escapes.** Cada bug o desviación detectado por el pipeline o por un humano en revisión se registra como una fila en el CSV descrito en `references/escape-ledger.md`.
 2. **Calcular la tasa de captura automática y la deuda de trinquete.**
    ```bash
-   bash skills/verification-metrics/scripts/catch-rate.sh docs/escape-ledger.csv --since 2026-11-01 --min-rate 70
+   bash "$SKILL_DIR/scripts/catch-rate.sh docs/escape-ledger.csv --since 2026-11-01 --min-rate 70
    ```
    Toda fila detectada por `humano` con `regla_agregada=no` aparece como **deuda de trinquete**.
 3. **Convertir cada captura humana en regla automática.** Por cada ítem en deuda de trinquete:
@@ -37,7 +37,7 @@ Para dejar de evaluar la calidad "a ojo" y comprobar con datos si el rigor sube 
    - Marca `regla_agregada=si` en el ledger para no volver a revisar ese patrón con ojos humanos.
 4. **Medir retrabajo y reverts en ventana de 7 días.**
    ```bash
-   bash skills/verification-metrics/scripts/rework-rate.sh --since 2026-11-01 --window 7
+   bash "$SKILL_DIR/scripts/rework-rate.sh --since 2026-11-01 --window 7
    ```
    El script reporta tanto la tasa de reverts como un **proxy de retrabajo a nivel de archivo** (excluyendo lockfiles, `CHANGELOG.md` y `CATALOG.md` por defecto).
 5. **Contrastar cobertura vs. mutation score en dominio crítico.** Ejecuta `mutation-testing/scripts/survivors-report.py` sobre el reporte JSON más reciente y registra ambos porcentajes lado a lado.
@@ -80,3 +80,7 @@ Para dejar de evaluar la calidad "a ojo" y comprobar con datos si el rigor sube 
 - [ ] Nuevo umbral mínimo en pipeline: [valor]
 - [ ] Reglas comprometidas a implementar: [N]
 ```
+
+## Rutas de scripts
+
+En los ejemplos, `SKILL_DIR` es la carpeta donde está instalado este skill (por ejemplo `~/.claude/skills/<nombre>` o `skills/<nombre>` en este repo).

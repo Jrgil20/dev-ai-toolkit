@@ -234,6 +234,7 @@ Consulta [Oráculos](references/verification.md) si hay P0, concurrencia o resul
 ### Fase 9. Emitir el dictamen
 
 Evalúa el lanzamiento del alcance concreto, no la calidad literaria de la propuesta.
+Precedencia: si coexisten un PENDIENTE DE DEFINICIÓN y un NO-GO, prevalece el NO-GO (no hay GO condicional).
 Emite NO-GO si un P0 falla, carece de evidencia o existe una incógnita que podría ocultar un P0.
 También si faltan responsable de contención, vía de corrección de daño grave o reversión segura aplicable.
 Emite GO solo con todos los P0 aplicables probados, rutas cubiertas y residuos aceptados por responsable.

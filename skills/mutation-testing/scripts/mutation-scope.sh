@@ -67,6 +67,15 @@ case "$TOOL" in
     ;;
 esac
 
+if [[ -n "$INCLUDE" ]]; then
+  _inc_rc=0
+  printf '' | grep -Eq -- "$INCLUDE" 2>/dev/null || _inc_rc=$?
+  if (( _inc_rc >= 2 )); then
+    echo "Error: --include no es una expresión regular válida: $INCLUDE" >&2
+    exit 2
+  fi
+fi
+
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "Error: el directorio actual no es un repositorio git." >&2
   exit 2
@@ -161,7 +170,12 @@ matches_ext() {
 }
 
 MERGE_BASE="$(git merge-base "$BASE" HEAD 2>/dev/null || printf '%s' "$BASE")"
-mapfile -t RAW_FILES < <(git -c core.quotePath=false diff --name-only --diff-filter=AMR "$MERGE_BASE")
+mapfile -t RAW_FILES < <(
+  {
+    git -c core.quotePath=false diff --relative --name-only --diff-filter=AMR "$MERGE_BASE" || true
+    git -c core.quotePath=false ls-files --others --exclude-standard
+  } | awk 'NF && !seen[$0]++'
+)
 
 FILES=()
 for f in "${RAW_FILES[@]}"; do
@@ -239,7 +253,8 @@ case "$TOOL" in
     echo "Comando:"
     echo "  mutmut run"
     if (( DO_RUN )); then
-      mutmut run
+      echo "Error: mutmut no permite acotar por archivos desde la CLI; --run ejecutaría todo el proyecto (contradice el alcance incremental). Configura [tool.mutmut] source_paths o ejecuta 'mutmut run' manualmente." >&2
+      exit 2
     fi
     ;;
 
@@ -266,7 +281,8 @@ case "$TOOL" in
       echo "Comando:"
       echo "  ./gradlew pitest"
       if (( DO_RUN )); then
-        ./gradlew pitest
+        echo "Error: con Gradle, pitest no recibe el alcance por CLI en este plan; --run ejecutaría todo el proyecto. Configura targetClasses en build.gradle o ejecuta ./gradlew pitest manualmente." >&2
+        exit 2
       fi
     fi
     ;;

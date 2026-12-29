@@ -3,8 +3,8 @@ name: opencode
 description: "Trigger: delegate to OpenCode, opencode, save quota, offload task, use deepseek/kimi/gpt-6-luna/free model, or when planning well-scoped coding, testing, or mechanical steps (unit/mutation tests, adapters following an existing pattern, mocks, boilerplate, refactors). Delegates scoped tasks to the OpenCode CLI using a 4-tier model ladder and verifies results."
 metadata:
   added: "2026-12-01"
-  updated: "2026-12-02"
-  review-by: "2027-06-02"
+  updated: "2026-12-28"
+  review-by: "2027-06-28"
   volatility: "tooling"
   status: "active"
   lang: "en"

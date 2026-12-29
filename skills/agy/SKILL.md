@@ -3,8 +3,8 @@ name: agy
 description: "Trigger: delegate to Antigravity, agy, ask Gemini/Antigravity to do X, continue an agy conversation. Hands self-contained, low-risk tasks to the Antigravity CLI in API-key mode and reviews the result with git diff."
 metadata:
   added: "2026-11-17"
-  updated: "2026-11-17"
-  review-by: "2027-05-17"
+  updated: "2026-12-28"
+  review-by: "2027-06-28"
   volatility: "tooling"
   status: "active"
   lang: "en"
@@ -31,12 +31,12 @@ API-key mode is billed per use in AI Studio; the personal login consumes the use
 
 ## Model selection
 
-Default: `gemini-3.8-flash-medium`. Run `agy models` after any auth change and use only listed IDs; non-Gemini models may not be available in API-key mode.
+Default: `gemini-4-neon-medium` (verificado con `agy models` el 2026-12-28). Run `agy models` after any auth change and use only listed IDs; non-Gemini models may not be available in API-key mode.
 
 | Task | Model | Effort |
 | --- | --- | --- |
-| Mechanical: rename, format, boilerplate, summaries, lookups | `gemini-3.8-flash-medium` | `medium` |
-| Same, but the user asked for care | `gemini-3.8-flash-high` | `high` |
+| Mechanical: rename, format, boilerplate, summaries, lookups | `gemini-4-neon-medium` | `medium` |
+| Same, but the user asked for care | `gemini-4-neon-high` | `high` |
 | Non-trivial code changes | Do it in Claude, unless the user explicitly asks to delegate | — |
 
 If the user names a model or effort, use theirs.

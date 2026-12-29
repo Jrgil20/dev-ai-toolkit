@@ -158,5 +158,21 @@ check "-h: sale 0" test "$CODE" -eq 0
 check "-h: documenta --sample" contains "$OUT" "--sample"
 check "-h: no imprime set -euo pipefail" lacks "$OUT" "set -euo pipefail"
 
+
+# --- Selección vacía no puede dar OK; pipefail debe propagar el fallo
+cat > "$WORK/empty-layer.conf" <<'CONF'
+1 | lint | echo ok-lint
+CONF
+run_pipe --config "$WORK/empty-layer.conf" --only-layer 3
+check "only-layer sin checks: sale 1" test "$CODE" -eq 1
+check "only-layer sin checks: reporta 0 checks" contains "$ERR" "0 checks"
+check "only-layer sin checks: no imprime OK" lacks "$OUT" "RESULTADO: OK"
+cat > "$WORK/pipefail.conf" <<'CONF'
+1 | lint | false | tee /dev/null
+CONF
+run_pipe --config "$WORK/pipefail.conf"
+check "pipefail: false | tee falla" test "$CODE" -eq 1
+check "pipefail: se marca FAIL" contains "$OUT" "[FAIL]"
+
 echo "verify_pipeline_test: $passed passed, $failed failed"
 (( failed == 0 ))

@@ -94,5 +94,29 @@ check "--file verify: sale 0" test "$CODE" -eq 0
 run_in "$PROJ" lock specs/no-existe.md
 check "ruta inexistente: sale 2" test "$CODE" -eq 2
 
+
+# --- Manifiesto vacío/sin cabecera y symlinks no permitidos
+EMPTY="$WORK/lock-edge"
+mkdir -p "$EMPTY/spec"
+echo "spec v1" > "$EMPTY/spec/a.md"
+echo "extra" > "$EMPTY/file.txt"
+: > "$EMPTY/empty.lock"
+run_in "$EMPTY" verify --file empty.lock
+check "empty manifest: sale 2" test "$CODE" -eq 2
+printf 'deadbeef  file.txt\n' > "$EMPTY/nohdr.lock"
+run_in "$EMPTY" verify --file nohdr.lock
+check "manifest sin cabecera: sale 2" test "$CODE" -eq 2
+printf '# oracle-lock v1\n' > "$EMPTY/headeronly.lock"
+run_in "$EMPTY" verify --file headeronly.lock
+check "manifiesto solo cabecera: sale 2" test "$CODE" -eq 2
+run_in "$EMPTY" lock --file good.lock spec
+check "lock de directorio: sale 0" test "$CODE" -eq 0
+ln -s ../file.txt "$EMPTY/spec/link.md"
+run_in "$EMPTY" verify --file good.lock
+check "symlink añadido: verify sale 1" test "$CODE" -eq 1
+check "symlink añadido: se reporta" contains "$OUT" "SYMLINK"
+run_in "$EMPTY" lock --file bad.lock spec
+check "lock con symlink: sale 2" test "$CODE" -eq 2
+
 echo "oracle_lock_test: $passed passed, $failed failed"
 (( failed == 0 ))

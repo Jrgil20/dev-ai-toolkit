@@ -107,7 +107,8 @@ mkdir -p "$TARGET_DIR"
 
 git -C "$SUBMODULE_DIR" submodule update --init || echo "  ⚠️ [WARN] sin external/ (no se pudieron descargar submódulos)"
 
-for skill in "$SUBMODULE_DIR"/skills/*/ "$SUBMODULE_DIR"/vendor/*/ "$SUBMODULE_DIR"/external/*/skills/*/; do
+# external/ (Supabase, Netlify, Vercel/React) son packs por proyecto: usar ./install.sh --project --stack auto
+for skill in "$SUBMODULE_DIR"/skills/*/ "$SUBMODULE_DIR"/vendor/*/; do
   [ -f "$skill/SKILL.md" ] || continue
   skill="${skill%/}"
   name="$(basename "$skill")"

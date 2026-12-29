@@ -3,7 +3,7 @@
 - **Fecha**: 2026-12-20 00:14:46
 - **Skill**: agy
 - **Agente**: opencode
-- **Estado**: open
+- **Estado**: fixed
 
 ## Objetivo
 
@@ -24,3 +24,7 @@ Ejecutar agy models y elegir manualmente un ID listado, ajustando --effort al su
 ## Fix propuesto
 
 Actualizar en SKILL.md el modelo por defecto y la tabla de IDs a los vigentes, o indicar que se descubran con agy models.
+
+## Resolución
+
+- **2026-12-28:** IDs actualizados en `skills/agy/SKILL.md` a `gemini-4-neon-medium` / `gemini-4-neon-high`, verificados con `agy models`.

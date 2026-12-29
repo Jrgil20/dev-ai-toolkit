@@ -3,8 +3,8 @@ name: real-integration-testing
 description: "Pruebas de integración reales contra infraestructura efímera (Testcontainers, Docker local), fakes estrictos con contract tests compartidos y validación de contratos API (OpenAPI oasdiff, Pact) bajo la política cero mocks por defecto para combatir el AI slop. Usar cuando el usuario escriba tests de repositorios/DB/colas, detecte sobre-mockeo generado por IA, o implemente la capa 4 del pipeline de verificación."
 metadata:
   added: "2026-12-02"
-  updated: "2026-12-20"
-  review-by: "2027-06-20"
+  updated: "2026-12-28"
+  review-by: "2027-06-28"
   volatility: "tooling"
   status: "active"
   lang: "es"
@@ -28,8 +28,8 @@ Los agentes de IA tienden a sobre-mockear todas las dependencias: terminan proba
 
 1. **Auditar el nivel actual de mocks.** Ejecuta `scripts/mock-audit.sh` sobre el diff o el repositorio para identificar archivos marcados como `MOCK-HEAVY`:
    ```bash
-   bash skills/real-integration-testing/scripts/mock-audit.sh --base origin/main
-   bash skills/real-integration-testing/scripts/mock-audit.sh --strict --max-mocks 5
+   bash "$SKILL_DIR/scripts/mock-audit.sh --base origin/main
+   bash "$SKILL_DIR/scripts/mock-audit.sh --strict --max-mocks 5
    ```
 2. **Levantar infraestructura real con Testcontainers.** Configura un contenedor real por tecnología (PostgreSQL, Redis, Kafka, RabbitMQ) siguiendo `references/testcontainers-by-stack.md`:
    - **TypeScript / Node.js:** `@testcontainers/postgresql` (`PostgreSqlContainer`, `getConnectionUri()`, `.withReuse()`).
@@ -74,3 +74,7 @@ Los agentes de IA tienden a sobre-mockear todas las dependencias: terminan proba
 - [ ] Cero mocks en repositorios y queries de DB propia
 - [ ] Suite pasa contra contenedor efímero limpio en CI
 ```
+
+## Rutas de scripts
+
+En los ejemplos, `SKILL_DIR` es la carpeta donde está instalado este skill (por ejemplo `~/.claude/skills/<nombre>` o `skills/<nombre>` en este repo).

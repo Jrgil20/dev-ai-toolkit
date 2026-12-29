@@ -83,6 +83,8 @@ while (( $# )); do
       has_archived=1; pass_args+=("$1"); shift ;;
     --auto)
       has_auto=1; pass_args+=("$1"); shift ;;
+    --auto=*)
+      has_auto=1; pass_args+=("$1"); shift ;;
     -w|--worktree)
       has_worktree=1
       if (( $# >= 2 )) && [[ "$2" != -* ]]; then
@@ -98,7 +100,13 @@ while (( $# )); do
     --server=*|--standalone)
       has_server_flag=1; pass_args+=("$1"); shift ;;
     --)
-      shift; pass_args+=("$@"); break ;;
+      shift
+      for arg in "$@"; do
+        case "$arg" in
+          --auto|--auto=*) has_auto=1 ;;
+        esac
+      done
+      pass_args+=("--" "$@"); break ;;
     *)
       pass_args+=("$1"); shift ;;
   esac
@@ -114,6 +122,10 @@ fi
 
 if (( has_auto && ! has_worktree )) && [[ "${OPENCODE_ALLOW_AUTO_IN_PLACE:-0}" != "1" ]]; then
   die "--auto requires worktree isolation (-w/--worktree) to protect the main checkout. Add -w <slug> or set OPENCODE_ALLOW_AUTO_IN_PLACE=1." 64
+fi
+
+if (( has_worktree )) && [[ -n "$gate_cmd" ]]; then
+  die "--gate cannot be combined with -w/--worktree: the gate would run outside the worktree and could validate unchanged code. Run the gate inside the worktree or omit -w." 64
 fi
 
 if [[ -n "$workdir" && ! -d "$workdir" ]]; then

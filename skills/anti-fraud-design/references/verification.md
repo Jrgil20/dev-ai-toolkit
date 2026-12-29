@@ -21,15 +21,15 @@ Estos candidatos no son requisitos universales ni asignan prioridad por sí solo
 
 | ID | Invariante | Prueba / oráculo |
 |---|---|---|
-| P0-01 | Solo sesión vigente y autorizada para el recurso | Sesión revocada/usuario de otro tenant/objeto ajeno → sin datos privados ni efectos; permitido → 200 solo con su conjunto |
-| P0-02 | Aislamiento multi-tenant y RLS | Dos tenants con IDs/valores homónimos; sin contexto → 0 filas/escrituras; cross-tenant → denegado; contexto no se fuga tras commit/rollback en pool |
-| P0-03 | Aplicación única o suma acotada de un movimiento/abono | Dos solicitudes concurrentes con claves distintas y un solo cupo/movimiento → una aplicación, un efecto, una confirmación; la otra conflicto. Si el negocio admite reparto autorizado, la suma de aplicaciones nunca supera el movimiento y se serializa bajo lock |
-| P0-04 | Solo evidencia vigente habilita el efecto | Declaración sin observación, pendiente, discrepante, observación anterior a corrección o apelación → bloqueado; evidencia vigente válida → un efecto |
-| P0-05 | Presupuesto/cupo no superado | Saldo 1 y N solicitudes concurrentes (claves distintas) → una reserva/consumo; repetir misma clave → mismo resultado, sin doble consumo; reserva vencida no consume dos |
-| P0-06 | Límite de intentos/correcciones | Dos operaciones concurrentes sobre el último intento → solo una; replay autorizado no incrementa; tercero bloqueado; rechazo terminal no se revierte |
-| P0-07 | Hold bloquea todas las rutas | Objeto retenido; probar UI, API, job diferido, sync offline y soporte → rechazo y cero efectos; lectura/apelación siguen disponibles |
-| P0-08 | Doble control real y versión vigente | Propuesta + aprobación por la misma persona (o mismo sujeto con dos roles) → denegado; segunda persona autorizada sobre versión vieja → conflicto; sobre versión vigente → un efecto |
-| P0-09 | Una prueba/entrega y un consumo de nonce por hecho | Doble captura, replay, lote mixto, dos dispositivos → un cierre/consumo/evento; conflicto no borra válidos; entrega ya física no se reenvía |
+| CAND-01 | Solo sesión vigente y autorizada para el recurso | Sesión revocada/usuario de otro tenant/objeto ajeno → sin datos privados ni efectos; permitido → 200 solo con su conjunto |
+| CAND-02 | Aislamiento multi-tenant y RLS | Dos tenants con IDs/valores homónimos; sin contexto → 0 filas/escrituras; cross-tenant → denegado; contexto no se fuga tras commit/rollback en pool |
+| CAND-03 | Aplicación única o suma acotada de un movimiento/abono | Dos solicitudes concurrentes con claves distintas y un solo cupo/movimiento → una aplicación, un efecto, una confirmación; la otra conflicto. Si el negocio admite reparto autorizado, la suma de aplicaciones nunca supera el movimiento y se serializa bajo lock |
+| CAND-04 | Solo evidencia vigente habilita el efecto | Declaración sin observación, pendiente, discrepante, observación anterior a corrección o apelación → bloqueado; evidencia vigente válida → un efecto |
+| CAND-05 | Presupuesto/cupo no superado | Saldo 1 y N solicitudes concurrentes (claves distintas) → una reserva/consumo; repetir misma clave → mismo resultado, sin doble consumo; reserva vencida no consume dos |
+| CAND-06 | Límite de intentos/correcciones | Dos operaciones concurrentes sobre el último intento → solo una; replay autorizado no incrementa; tercero bloqueado; rechazo terminal no se revierte |
+| CAND-07 | Hold bloquea todas las rutas | Objeto retenido; probar UI, API, job diferido, sync offline y soporte → rechazo y cero efectos; lectura/apelación siguen disponibles |
+| CAND-08 | Doble control real y versión vigente | Propuesta + aprobación por la misma persona (o mismo sujeto con dos roles) → denegado; segunda persona autorizada sobre versión vieja → conflicto; sobre versión vigente → un efecto |
+| CAND-09 | Una prueba/entrega y un consumo de nonce por hecho | Doble captura, replay, lote mixto, dos dispositivos → un cierre/consumo/evento; conflicto no borra válidos; entrega ya física no se reenvía |
 | P0-10 | Custodia física exacta | Carga, entrega, devolución, falta/exceso, venta nueva vs recarga → balance inicial+entradas = entregas+devoluciones+bajas+final; diferencia abre caso y bloquea reasignación |
 | P0-11 | Estados legales y terminales inmutables | Matriz de transiciones desde tabla de negocio independiente; `UPDATE` sobre terminal → error; única mutación fiscal permitida se conserva |
 | P0-12 | Evidencia append-only y outbox idempotente | `UPDATE/DELETE` como rol de aplicación → error; reentrega del mismo evento → un consumo lógico; rollback de negocio no deja evento de éxito |

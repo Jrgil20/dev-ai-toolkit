@@ -3,8 +3,8 @@ name: file-organization
 description: "Organización y limpieza segura de archivos: home, Downloads, documentos, música, fotos, videos, tarjetas SD, cachés y temporales. Usar cuando el usuario pida organizar el home, ordenar Downloads, clasificar documentos, limpiar carpetas temporales o basura, deduplicar archivos, revisar qué ocupa espacio, ordenar música por metadatos, aprovechar una SD o migrar datos; incluye auditoría, copia de seguridad, deduplicación por hash, clasificación por contenido, verificación de integridad y reporte."
 metadata:
   added: "2026-12-03"
-  updated: "2026-12-03"
-  review-by: "2027-06-03"
+  updated: "2026-12-28"
+  review-by: "2027-06-28"
   volatility: "tooling"
   status: "active"
   lang: "es"
@@ -19,7 +19,7 @@ Organiza archivos con un principio rector: **primero se audita, luego se copia, 
 
 1. **Alcance explícito.** Identifica qué directorios o dispositivos entran y cuáles no. Un pedido de "ordena mi home" no autoriza tocar proyectos de código, dotfiles de configuración, perfiles de apps ni datos de Steam/Docker. Si hay una decisión destructiva (borrar contenido único), pídela antes.
 2. **Auditoría read-only.** Mide con `du -sh`, cuenta archivos con `find`, detecta tipos con `file`, extrae metadatos con `pdfinfo`, `pdftotext`, `mutagen` o `exiftool`. Detecta duplicados por contenido con SHA-256, no por nombre ni tamaño.
-3. **Copia de seguridad fuera del objetivo.** Antes de mover o borrar, copia el área a un directorio temporal distinto (`rsync -a`), verifica número de archivos y hashes, y conserva la copia hasta que la verificación final pase.
+3. **Copia de seguridad fuera del objetivo.** Antes de mover o borrar, copia el área a un directorio persistente fuera del objetivo (por ejemplo `~/Backups/organizacion-<fecha>/`, no `/tmp`) con `rsync -a`, verifica número de archivos y hashes, y conserva la copia hasta que la verificación final pase y el usuario la acepte.
 4. **Deduplicación.** Agrupa por hash. Conserva la copia con mejor nombre y ruta (sin `(1)`, fuera de carpetas de caché o de apps, nombre descriptivo) y mueve el resto a `_Duplicados/` o bórralo solo si el hash es idéntico y el keeper sigue existiendo.
 5. **Clasificación.** Agrupa por tipo y contenido, no solo por extensión. Usa carpetas existentes del usuario; crea solo las necesarias. Lo que no se pueda clasificar con evidencia va a `Otros/`, nunca a una categoría inventada.
 6. **Limpieza de basura.** Elimina solo patrones inequívocos (ver sección). Los archivos personales, escaneos sin texto y audios sin metadatos se conservan y se agrupan.
@@ -64,8 +64,8 @@ Reglas que evitan errores vistos en la práctica:
 Patrones que se pueden borrar con seguridad tras verificar que no son la única copia:
 
 - Restos de portales: `.xdp-*`, `..com.*`, `.com.google.Chrome.*` (si son descargas completas, renómbralas por tipo; si duplican un archivo existente, bórralas).
-- Descargas incompletas: `*.part`, `*.crdownload`, `*.tmp`, `*.download`, `.tmp`.
-- Archivos de 0 bytes, `.nomedia`, `.uid`, `ejemplo.pas` vacíos.
+- Descargas incompletas: `*.crdownload`, `*.tmp`, `*.download`, `.tmp`. `*.part` solo si es un resto de descarga incompleta identificable (nombre y antigüedad); ante duda, aíslalo en vez de borrarlo.
+- Archivos de 0 bytes, `.uid`, `ejemplo.pas` vacíos. No borres `.nomedia` (oculta carpetas de la galería a propósito): aíslalo solo si el usuario lo pide.
 - Cachés de galería: `.thumbnails/`, `System Volume Information/`, `.Trashed-*`, `.trashed-*`, papelera de Android.
 - Zips de temas de Windows o paquetes que solo contienen XML de personalización.
 - Archivos de prueba de 12 bytes con contenido `trial <hash>` (`ut.c`, etc.).

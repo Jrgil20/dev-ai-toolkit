@@ -50,7 +50,7 @@ No guardes PII innecesaria, conversaciones completas, documentos crudos, selfies
 - **Aging:** alerta antes de vencer el hold; al vencer, revisa antes o escala con justificación y nueva comunicación. El vencimiento no es aprobación automática de una operación sin evidencia.
 - **Capacidad:** si la cola se satura, reduce la exposición nueva (límites, revisión previa, presupuesto) en vez de aprobar por presión o condenar pendientes. Refuerza revisión o muestra temporal.
 - **Muestreo:** incluye casos no señalados (muestra aleatoria) para estimar falsos negativos y evaluar la regla, nunca para imputar una sanción a un grupo. Cada sanción individual requiere evidencia y revisión propias.
-- **Cierre:** toda decisión tiene motivo, responsable, fecha, comunicación al usuario y siguiente paso; las reaperturas requieren evidencia nueva.
+- **Cierre:** toda decisión tiene motivo, responsable, fecha, comunicación al usuario y siguiente paso; las reaperturas requieren evidencia nueva o un error propio reconocido del sistema.
 
 ## 5. Comunicación con el usuario (público abierto)
 

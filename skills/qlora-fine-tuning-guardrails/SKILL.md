@@ -8,8 +8,8 @@ description: >-
   and validate PEFT adapter convergence on edge/remote compute.
 metadata:
   added: "2026-11-12"
-  updated: "2026-11-12"
-  review-by: "2027-05-12"
+  updated: "2026-12-28"
+  review-by: "2027-06-28"
   volatility: "tooling"
   status: "active"
   lang: "en"
@@ -102,7 +102,7 @@ When deploying `llama-server` for interactive chat or evaluation:
    ```bash
    llama-server \
        -m path/to/model_q8.gguf \
-       --host 0.0.0.0 \
+       --host 127.0.0.1 \
        --port 8090 \
        -ngl 99 \
        -c 16384 \
@@ -110,9 +110,10 @@ When deploying `llama-server` for interactive chat or evaluation:
        --repeat-penalty 1.15 \
        --temp 0.7
    ```
+   Keep the bind on loopback (`127.0.0.1`). For remote access, tunnel it with `secure-ssh-tunnels` or put an authenticating reverse proxy in front; never expose the server on `0.0.0.0` without a key (see `inference-security-hardening`).
 2. **Slot Formula**:
    $$\text{Tokens Available per User} = \frac{\text{Total Context Budget } (-c)}{\text{Parallel Slots } (-np)}$$
-   Ensure `Tokens Available per User` is **at least 8,192 tokens** for conversational agents.
+   Ensure `Tokens Available per User` is **at least 8,192 tokens** for conversational agents. For agentic tool-calling workloads, use the sizing in `inference-security-hardening` (Procedure C: ≥ 32,768 tokens).
 
 ---
 
@@ -123,14 +124,16 @@ When deploying `llama-server` for interactive chat or evaluation:
 ### Hardening Protocol:
 Before presenting any serving endpoint (GGUF or PyTorch) to the user, execute the automated multi-turn verification harness:
 ```bash
-python3 assets/e2e_healthcheck.py --url http://127.0.0.1:8090/v1/chat/completions --model maestro-yiyo
+python3 assets/e2e_healthcheck.py --url http://127.0.0.1:8090/v1/chat/completions --model local-model
 ```
 
 The script evaluates:
-- Successful 5-turn multi-turn memory retention.
-- Lexical diversity ratio ($> 0.45$ distinct tokens).
-- Generation throughput ($> 15$ tok/s).
-- Absence of looped or broken phrases.
+- 5 consecutive turns sent with the full conversation history; every answer non-empty.
+- Lexical diversity ratio ($\ge 0.45$ distinct words).
+- Average generation throughput ($\ge 15$ words/s; it fails below `--min-speed`).
+- Absence of looping (no 3-word sequence exceeds 30% of the conversation).
+
+Semantic memory of earlier turns is not judged automatically: read the transcript.
 
 ---
 

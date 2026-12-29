@@ -3,8 +3,8 @@ name: test-strategy
 description: Diseño de tests con priorización determinista (qué testear primero), patrón AAA, nomenclatura estándar y estructura por tipo de test. Usar siempre que el usuario pida escribir tests, "agrega tests para X", "¿cómo testeo esto?", "necesito cobertura", o cuando se implemente lógica nueva sin tests, incluso si el usuario no los pidió explícitamente (proponerlos).
 metadata:
   added: "2026-07-01"
-  updated: "2026-12-02"
-  review-by: "2027-12-02"
+  updated: "2026-12-28"
+  review-by: "2027-12-28"
   volatility: "conceptual"
   status: "active"
   lang: "es"
@@ -50,7 +50,7 @@ Formato: `test_<comportamiento>_<condición>` en el idioma del codebase.
 
 ## Dobles de test
 
-- **Stub** para respuestas fijas de dependencias (repos en memoria).
+- **Stub** para respuestas fijas de dependencias en tests unitarios puros sin persistencia. Para repositorios, bases de datos, colas y caché propias rige `real-integration-testing`: nunca se mockean; se usa contenedor real.
 - **Mock** solo cuando el comportamiento a verificar ES la interacción (ej: "se envió la notificación").
 - Nunca mockees lo que estás testeando; nunca mockees tipos que no posees (envuelve primero en un puerto/adapter).
 

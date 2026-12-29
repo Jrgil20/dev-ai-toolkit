@@ -42,5 +42,5 @@ python3 scripts/toolkit.py validate   # 0 errores
 python3 scripts/skill_lint.py         # 0 errores
 python3 scripts/eval_kit.py validate --strict
 bash -n install.sh
-for t in tests/*_test.sh; do bash "$t" || echo "FALLA: $t"; done
+fail=0; for t in tests/*_test.sh; do bash "$t" || { echo "FALLA: $t"; fail=1; }; done; [ "$fail" -eq 0 ]
 ```

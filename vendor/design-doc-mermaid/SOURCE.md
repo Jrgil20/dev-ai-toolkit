@@ -12,7 +12,7 @@ modified: "no"
 
 # Origen de `design-doc-mermaid`
 
-Copia **sin modificaciones** de [SpillwaveSolutions/design-doc-mermaid](https://github.com/SpillwaveSolutions/design-doc-mermaid/tree/c36d83503d2ba9c1e51638dc2d8a34758a377dea/.) en el commit `c36d835` (2026-08-24), sincronizada el 2026-11-07.
+Copia **sin modificaciones** de [SpillwaveSolutions/design-doc-mermaid](https://github.com/SpillwaveSolutions/design-doc-mermaid/tree/c36d83503d2ba9c1e51638dc2d8a34758a377dea/.) en el commit `c36d835` (2026-08-24), sincronizada el 2026-12-02.
 
 - Licencia: MIT (declarada en README; upstream no incluye archivo LICENSE). 
 - El contenido pertenece a sus autores; este repo lo redistribuye con atribución y no lo relicencia.

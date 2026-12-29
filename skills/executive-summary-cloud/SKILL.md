@@ -3,8 +3,8 @@ name: executive-summary-cloud
 description: Genera resúmenes ejecutivos profesionales en formato email desde documentos académicos sobre computación en la nube (Docker, Kubernetes, Cloud Computing, etc.). Usa este skill cuando el usuario cargue un PDF o DOCX de un trabajo/proyecto/laboratorio de nube y necesite un resumen conciso para evaluación académica. El skill extrae objetivos, tecnologías, desafíos, resultados y conclusiones, estructurando todo en un email profesional listo para enviar.
 metadata:
   added: "2026-11-07"
-  updated: "2026-11-07"
-  review-by: "2027-11-07"
+  updated: "2026-12-28"
+  review-by: "2027-12-28"
   volatility: "conceptual"
   status: "active"
   lang: "es"
@@ -61,7 +61,7 @@ Analizar e identificar explícitamente:
 ### FASE 3: SÍNTESIS Y REDACCIÓN
 - Escribir cada sección en prosa profesional (no bullets)
 - Mantener tono académico pero accesible
-- Máximo 200 palabras de contenido técnico
+- Máximo 250 palabras de contenido técnico
 - Ser específico: citar versiones, números, problemas reales
 
 ### FASE 4: FORMATEO COMO EMAIL
@@ -217,5 +217,5 @@ Antes de presentar el resumen, verifica:
 - [ ] Conclusión proporciona insight aplicable
 - [ ] Email tiene estructura profesional
 - [ ] Sin información genérica
-- [ ] Máximo 300 palabras totales (sin saludos)
+- [ ] Máximo 250 palabras totales (sin saludos)
 - [ ] Tonalidad académica pero directa

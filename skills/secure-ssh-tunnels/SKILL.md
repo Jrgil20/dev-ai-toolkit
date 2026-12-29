@@ -7,8 +7,8 @@ description: >-
   reverse port forwarding (-R), dynamic proxies (-D), or declarative ~/.ssh/config profiles.
 metadata:
   added: "2026-10-22"
-  updated: "2026-10-22"
-  review-by: "2027-04-22"
+  updated: "2026-12-28"
+  review-by: "2027-06-28"
   volatility: "tooling"
   status: "active"
   lang: "en"
@@ -23,7 +23,7 @@ This skill provides hardened, deterministic procedures for establishing encrypte
 
 ## 1. Core Security & Reliability Principles
 
-1. **Strict Loopback Binding**: Always bind forwarded ports explicitly to `127.0.0.1`. Never leave the binding interface empty (e.g. `-L 8080:localhost:8080` instead of `-L 8080:127.0.0.1:8080`), as empty bindings may expose unauthenticated inference endpoints to the local network (`0.0.0.0`).
+1. **Strict Loopback Binding**: Always bind forwarded ports explicitly to `127.0.0.1` on both ends, e.g. `-L 127.0.0.1:8080:127.0.0.1:8080`. Bare forms like `-L 8080:localhost:8080` or `-L 8080:127.0.0.1:8080` leave the local bind interface implicit (often `0.0.0.0`/`::`) and may expose unauthenticated inference endpoints to the local network.
 2. **Non-Interactive Flag (`-N`)**: Prevent shell execution or command running when the session exists only to route traffic.
 3. **Fail-Fast Detection (`ExitOnForwardFailure yes`)**: Ensure the SSH process terminates immediately with an error code if the local or remote port cannot be bound.
 4. **Active Keepalive**: Prevent idle state firewalls and router NAT timeouts from dropping connections:

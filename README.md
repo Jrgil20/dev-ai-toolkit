@@ -32,12 +32,15 @@ dev-ai-toolkit/
 │   ├── agent-installation-spec.md   # instalación nativa en 14+ agentes (matriz Gentle-AI)
 │   ├── confirmation-gate.md         # contrato portable: preguntar si la ambigüedad cambia alcance, costo o resultado
 │   ├── skill-design-rules.md        # criterios manuales de diseño de skills propios
-│   └── usage-telemetry.md           # hook de telemetría local de uso (sin prompts ni contenido)
+│   ├── usage-telemetry.md           # hook de telemetría local de uso (sin prompts ni contenido)
+│   └── audits/                      # informes de auditoría con modelo y fecha (p. ej. 2026-12-28, Claude Opus 5.6)
 ├── catalog/
 │   ├── community.yaml               # paquetes de la comunidad: commit, fecha verificada, instalación
 │   └── frontend-anti-slop.yaml      # recursos anti-slop UI: solo metadata, instalación bajo demanda
 ├── evals/                           # casos de activación + prompts reales por skill
 ├── papercuts/                       # reportes de fricción agrupados por skill
+├── tests/                           # suites bash (scripts, válvulas, instalador); todas corren en CI
+├── odd/                             # tareas ODD y bitácoras de trabajo
 ├── skills/                          # PROPIOS — se instalan con install.sh
 │   ├── code-review/ · test-strategy/ · commit-and-pr/ · tech-docs/
 │   ├── clean-architecture/ · ddd-patterns/          (+ references/ bajo demanda)
@@ -168,8 +171,13 @@ Las copias de `vendor/` registran su origen en `SOURCE.md` (repo, commit, fecha,
 | [anthropics/skills](https://github.com/anthropics/skills) | `webapp-testing` en `vendor/`; resto vía plugin | skill-creator, mcp-builder, pruebas web con Playwright |
 | [trailofbits/skills](https://github.com/trailofbits/skills) | Solo enlace (CC-BY-SA-4.0) | insecure-defaults, supply-chain, differential-review, static-analysis |
 | [SpillwaveSolutions/design-doc-mermaid](https://github.com/SpillwaveSolutions/design-doc-mermaid) | Completo en `vendor/` | Diagramas Mermaid y design docs desde código |
+| [HKUDS/CLI-Anything](https://github.com/HKUDS/CLI-Anything) | Enlace bajo demanda (`cli-anything-hub`) | CLIs agent-native para software de escritorio e interno; skill propio `cli-anything` |
 
-Comandos de instalación, commits verificados y candidatos (Supabase, Vercel) en [catalog/community.yaml](catalog/community.yaml).
+Comandos de instalación y commits verificados en [catalog/community.yaml](catalog/community.yaml).
+
+## Auditoría
+
+- **2026-12-28 — Auditoría integral con Claude Opus 5.6 (Perplexity Computer, modo Standard).** Alcance: `main` en `43ae1e6`. Resultado: 0 críticos, 9 altos, 34 medios, 31 bajos; informe en [`docs/audits/2026-12-28-auditoria-claude-opus-5.6.md`](docs/audits/2026-12-28-auditoria-claude-opus-5.6.md). Las correcciones aplicadas están en `CHANGELOG.md`.
 
 ## Diseño de ahorro de tokens
 
@@ -179,6 +187,8 @@ Comandos de instalación, commits verificados y candidatos (Supabase, Vercel) en
 4. **Herramientas restringidas.** Los agentes de solo lectura declaran `tools: Read, Grep, Glob`.
 
 ## Instalación
+
+> Requisitos de los scripts: Bash 4+ y coreutils (`timeout`, `mktemp`). En macOS: `brew install bash coreutils` y usar `gtimeout`/el bash de Homebrew; los tests corren en Linux.
 
 ### Claude Code (Linux / macOS)
 
@@ -236,7 +246,7 @@ Sube la carpeta del skill en Configuración → Capacidades. Los subagentes no a
 
 | Situación | Qué se activa |
 |---|---|
-| "revisa el diff del feature X" | subagente `code-reviewer` (precarga los skills) |
+| "revisa el diff del feature X" | subagente `code-reviewer` (precarga los skills; entrega el diff en el prompt: es read-only y no tiene Bash) |
 | "corre los tests y dime qué falla" | subagente `test-runner` |
 | "¿esto va en domain o application?" | `clean-architecture` |
 | "audita la arquitectura del repo" | subagente `arch-auditor` |

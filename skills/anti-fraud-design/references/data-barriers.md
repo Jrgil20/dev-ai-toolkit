@@ -7,7 +7,7 @@ Carga desde Fase 3 cuando hay carreras, saldos, cupos, reintentos, eventos exter
 | Concepto | Pregunta que responde | Ejemplo portable |
 |---|---|---|
 | Hecho de negocio | ¿Qué efecto ya ocurrió y no puede repetirse? | Un abono aplicado a un pedido; un cupón canjeado en una campaña; una entrega cerrada |
-| Clave de idempotencia | ¿Esta solicitud ya se ejecutó? | `UNIQUE(ámbito, actor, operación, recurso, clave)` con digest canónico del contenido |
+| Clave de idempotencia | ¿Esta solicitud ya se ejecutó? | `UNIQUE(ámbito, actor, operación, clave)` (el recurso y el digest canónico se guardan y comparan; misma clave con otro recurso debe dar `409 IDEMPOTENCY_CONFLICT`) |
 | Unicidad de negocio | ¿Puede existir otro hecho igual aunque la clave cambie? | `UNIQUE(tenant, provider, external_id)`; `UNIQUE(tenant, campaign, account)` |
 | Presupuesto / cupo | ¿Cuánto queda y quién lo consume? | Contador atómico por campaña/ventana/sujeto |
 | Retención (hold) | ¿Qué efectos están bloqueados y hasta cuándo? | Fila de hold por objeto + estado/versión |

@@ -10,12 +10,12 @@ description: >
   apps React/Vue/Angular, APIs/backends y fullstack con base de datos.
 metadata:
   added: "2026-11-07"
-  updated: "2026-11-07"
-  review-by: "2027-02-07"
+  updated: "2026-12-28"
+  review-by: "2027-03-28"
   volatility: "pricing"
   status: "active"
   lang: "es"
-  origin: "claude.ai account skill (fecha de creación original desconocida); precios re-verificados 2026-11-07"
+  origin: "claude.ai account skill (fecha de creación original desconocida); precios parcialmente verificados 2026-11-07 (filas sin verificar marcadas en references/pricing-snapshot.md)"
 ---
 
 # Deployment Cost Expert

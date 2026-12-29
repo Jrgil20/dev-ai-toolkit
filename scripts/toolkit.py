@@ -91,7 +91,10 @@ def read_frontmatter(path: Path) -> tuple[dict, str]:
     end = text.find("\n---", 4)
     if end == -1:
         raise ValueError("frontmatter sin cierre '---'")
-    data = yaml.safe_load(text[4:end]) or {}
+    try:
+        data = yaml.safe_load(text[4:end]) or {}
+    except yaml.YAMLError as exc:
+        raise ValueError(f"YAML inválido en el frontmatter: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError("frontmatter no es un mapa YAML")
     return data, text[end + 4:]
@@ -333,7 +336,11 @@ def load_community(rep: Report, vendor_names: set[str]) -> tuple[list[Item], dic
     if not path.exists():
         rep.err(where, "no existe")
         return [], {}
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        rep.err(where, f"YAML inválido: {exc}")
+        return [], {}
     items, seen, entries = [], set(), {}
     for entry in data.get("entries", []):
         eid = entry.get("id", "?")
@@ -382,7 +389,11 @@ def load_frontend(rep: Report, today: dt.date) -> tuple[list[Item], dict]:
     if not path.exists():
         rep.err(where, "no existe")
         return [], data
-    loaded = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    try:
+        loaded = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        rep.err(where, f"YAML inválido: {exc}")
+        return [], {}
     if not isinstance(loaded, dict):
         rep.err(where, "el documento debe ser un mapa YAML")
         return [], {}
@@ -874,6 +885,8 @@ def main(argv=None) -> int:
     v.add_argument("--fail-on-stale", action="store_true",
                    help="exit 1 si hay elementos con review-by vencido")
     c = sub.add_parser("catalog", help="genera CATALOG.md")
+    c.add_argument("--check", action="store_true",
+                   help="comprueba si CATALOG.md está en sincronía sin escribirlo")
     e = sub.add_parser("external",
                        help="compara submódulos y recursos bajo demanda con upstream (usa red)")
     e.add_argument("--fail-if-behind", action="store_true",
@@ -888,11 +901,23 @@ def main(argv=None) -> int:
 
     items, rep, frontend = collect(args.today)
     if args.cmd == "catalog":
-        (ROOT / "CATALOG.md").write_text(
-            render_catalog(items, args.today, frontend), encoding="utf-8")
-        print(f"CATALOG.md generado ({len(items)} elementos).")
         if rep.errors:
-            print(f"Atención: {len(rep.errors)} errores de validación; corre 'validate'.")
+            print(f"ERROR: {len(rep.errors)} errores de validación; no se escribe CATALOG.md. Corre 'validate'.")
+            return 1
+        generated = render_catalog(items, args.today, frontend)
+        path = ROOT / "CATALOG.md"
+        if args.check:
+            current = path.read_text(encoding="utf-8") if path.exists() else ""
+            def norm_dates(text: str) -> list[str]:
+                return [line for line in text.splitlines()
+                        if not line.startswith("> Generado por `python3 scripts/toolkit.py catalog` el ")]
+            if norm_dates(generated) == norm_dates(current):
+                print("CATALOG.md en sincronía.")
+                return 0
+            print("CATALOG.md desactualizado. Regenera con 'python3 scripts/toolkit.py catalog'.")
+            return 1
+        path.write_text(generated, encoding="utf-8")
+        print(f"CATALOG.md generado ({len(items)} elementos).")
         return 0
 
     for title, lines in (("ERRORES", rep.errors), ("AVISOS", rep.warnings),
