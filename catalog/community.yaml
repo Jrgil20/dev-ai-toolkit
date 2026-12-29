@@ -144,27 +144,31 @@ entries:
     kind: skill
     license: MIT
     submodule: external/cloudflare-security-audit
-    upstream-commit: "c1c8a8c"
-    upstream-commit-date: "2026-09-14"
+    upstream-commit: "ff8913c"
+    upstream-commit-date: "2026-12-17"
     upstream-version: "n/a"
-    verified: "2026-11-07"
-    review-by: "2027-02-07"
+    verified: "2026-12-29"
+    review-by: "2027-03-29"
     vendored: []
     recommended:
       - name: security-audit
         why: >-
-          Auditoría de seguridad multi-fase (reconocimiento, hunting, validación por un
-          agente distinto al que encontró el hallazgo, reporte findings.json). Por defecto
-          solo orienta; el flujo completo se activa al pedir una auditoría explícita.
+          Auditoría de seguridad con tres flujos: revisión de un diff o PR, revisión por
+          unidades (la auditoría completa por defecto, solo lee código) y auditoría de seis
+          fases con reproducción en sandbox. Un segundo agente comprueba los hallazgos. Por
+          defecto solo orienta; la auditoría completa requiere un pedido explícito.
     install:
       claude-code: "Viene con este repo: git clone --recurse-submodules + ./install.sh"
       any-agent: "npx skills add https://github.com/cloudflare/security-audit-skill --skill security-audit"
     notes: >-
       Integrado como submódulo git (sigue la rama main de Cloudflare); Dependabot abre
-      un PR mensual cuando hay cambios. El flujo completo requiere Node.js y un sandbox
-      sin red con límites de recursos; sin él, los hallazgos que necesitan ejecutar
-      código quedan como needs_validation. Más amplio que standalone/ai-first-security-auditor
-      (que se centra en TS/Supabase/Docker y remedia código).
+      un PR mensual cuando hay cambios. Los scripts requieren Node.js. Una auditoría
+      completa lanza decenas de agentes: revisa la estimación de advise.cjs antes de
+      aprobarla. El chequeo de dependencias envía nombres y versiones de paquetes públicos
+      a OSV y a los registros, y pide permiso antes. Solo la auditoría de seis fases
+      necesita un sandbox sin red con límites de recursos; sin él, los hallazgos que
+      necesitan ejecutar código quedan como needs_validation. Más amplio que
+      standalone/ai-first-security-auditor (que se centra en TS/Supabase/Docker y remedia código).
 
   - id: design-doc-mermaid
     repo: SpillwaveSolutions/design-doc-mermaid
@@ -221,11 +225,11 @@ entries:
     license: MIT
     submodule: external/netlify-context-and-tools
     stack: netlify
-    upstream-commit: "eb34416"
-    upstream-commit-date: "2026-12-02"
+    upstream-commit: "3df2a66"
+    upstream-commit-date: "2026-12-08"
     upstream-version: "n/a"
-    verified: "2026-12-02"
-    review-by: "2027-03-02"
+    verified: "2026-12-29"
+    review-by: "2027-03-29"
     vendored: []
     recommended:
       - name: netlify-deploy
@@ -251,11 +255,11 @@ entries:
     license: MIT (declarada en README, sin archivo LICENSE)
     submodule: external/vercel-agent-skills
     stack: react, vercel
-    upstream-commit: "5a37a63"
-    upstream-commit-date: "2026-11-20"
+    upstream-commit: "18e8440"
+    upstream-commit-date: "2026-12-11"
     upstream-version: "n/a"
-    verified: "2026-12-02"
-    review-by: "2027-03-02"
+    verified: "2026-12-29"
+    review-by: "2027-03-29"
     vendored: []
     recommended:
       - name: react-best-practices

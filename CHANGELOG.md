@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-29 — Actualización de submódulos y acciones de CI (Dependabot, PR #28 a #32)
+
+### Cambiado
+- `external/cloudflare-security-audit`: de `c1c8a8c` a `ff8913c` (2026-12-17). Upstream rehizo `security-audit`: la auditoría completa usa ahora por defecto una revisión por unidades que solo lee código, hay un modo de revisión de diffs y la auditoría de seis fases queda como opción. Incluye un chequeo de dependencias que consulta OSV y los registros de paquetes, previa aprobación.
+- `external/netlify-context-and-tools`: de `eb34416` a `3df2a66` (2026-12-08, v1.10.0). Los tres skills que instala este kit no cambian.
+- `external/vercel-agent-skills`: de `5a37a63` a `18e8440` (2026-12-11). Las guías compiladas pasan de `AGENTS.md` a `REFERENCE.md`; en este kit afecta a `react-best-practices`.
+- `catalog/community.yaml`: commits, fechas de revisión y descripción de `security-audit` al día; `CATALOG.md` regenerado.
+- CI: `actions/checkout` de 4.4.0 a 7.0.1 y `actions/setup-python` de 5.6.0 a 7.1.0, fijadas por SHA.
+
 ## 2026-12-29 — Convención de idioma de los skills
 
 ### Agregado

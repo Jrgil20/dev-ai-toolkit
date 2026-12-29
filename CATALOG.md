@@ -1,6 +1,6 @@
 # Catálogo de dev-ai-toolkit
 
-> Generado por `python3 scripts/toolkit.py catalog` el **2026-12-28**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `catalog/agents.yaml` y `.gitmodules`.
+> Generado por `python3 scripts/toolkit.py catalog` el **2026-12-29**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `catalog/agents.yaml` y `.gitmodules`.
 >
 > **Estado**: ✅ vigente · ⚠️ por vencer (≤30 días) · ⛔ vencido (revisar/actualizar) · 🚧 incompleto · 🗄️ obsoleto. Ventanas de revisión: conceptual 12 meses, tooling 6, pricing 3, vendor/comunidad 3.
 
@@ -68,15 +68,15 @@ Siguen la rama upstream: `git submodule update --remote` (o el PR mensual de Dep
 
 | Skill | Stack | Upstream | Rama | Commit fijado | Fecha del commit | Licencia | Revisar antes de | Estado |
 |---|---|---|---|---|---|---|---|---|
-| [`security-audit`](external/cloudflare-security-audit/skills/security-audit/SKILL.md) | general | [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) | main | `c1c8a8c` | 2026-09-14 | MIT | 2027-02-07 | ✅ vigente |
-| [`netlify-config`](external/netlify-context-and-tools/skills/netlify-config/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
-| [`netlify-deploy`](external/netlify-context-and-tools/skills/netlify-deploy/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
-| [`netlify-functions`](external/netlify-context-and-tools/skills/netlify-functions/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `eb34416` | 2026-12-02 | MIT | 2027-03-02 | ✅ vigente |
-| [`vercel-react-best-practices`](external/vercel-agent-skills/skills/react-best-practices/SKILL.md) | react | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `5a37a63` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
-| [`web-design-guidelines`](external/vercel-agent-skills/skills/web-design-guidelines/SKILL.md) | react | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `5a37a63` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
+| [`security-audit`](external/cloudflare-security-audit/skills/security-audit/SKILL.md) | general | [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) | main | `ff8913c` | 2026-12-17 | MIT | 2027-03-29 | ✅ vigente |
+| [`netlify-config`](external/netlify-context-and-tools/skills/netlify-config/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `3df2a66` | 2026-12-08 | MIT | 2027-03-29 | ✅ vigente |
+| [`netlify-deploy`](external/netlify-context-and-tools/skills/netlify-deploy/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `3df2a66` | 2026-12-08 | MIT | 2027-03-29 | ✅ vigente |
+| [`netlify-functions`](external/netlify-context-and-tools/skills/netlify-functions/SKILL.md) | netlify | [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | main | `3df2a66` | 2026-12-08 | MIT | 2027-03-29 | ✅ vigente |
+| [`vercel-react-best-practices`](external/vercel-agent-skills/skills/react-best-practices/SKILL.md) | react | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `18e8440` | 2026-12-11 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-29 | ✅ vigente |
+| [`web-design-guidelines`](external/vercel-agent-skills/skills/web-design-guidelines/SKILL.md) | react | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `18e8440` | 2026-12-11 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-29 | ✅ vigente |
 | [`supabase`](external/supabase-agent-skills/skills/supabase/SKILL.md) | supabase | [supabase/agent-skills](https://github.com/supabase/agent-skills) | main | `c9be0e9` | 2026-10-02 | MIT | 2027-02-07 | ✅ vigente |
 | [`supabase-postgres-best-practices`](external/supabase-agent-skills/skills/supabase-postgres-best-practices/SKILL.md) | supabase | [supabase/agent-skills](https://github.com/supabase/agent-skills) | main | `c9be0e9` | 2026-10-02 | MIT | 2027-02-07 | ✅ vigente |
-| [`deploy-to-vercel`](external/vercel-agent-skills/skills/deploy-to-vercel/SKILL.md) | vercel | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `5a37a63` | 2026-11-20 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-02 | ✅ vigente |
+| [`deploy-to-vercel`](external/vercel-agent-skills/skills/deploy-to-vercel/SKILL.md) | vercel | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | main | `18e8440` | 2026-12-11 | MIT (declarada en README, sin archivo LICENSE) | 2027-03-29 | ✅ vigente |
 
 ## Paquetes de la comunidad (`catalog/community.yaml`)
 
@@ -84,14 +84,14 @@ Siguen la rama upstream: `git submodule update --remote` (o el PR mensual de Dep
 |---|---|---|---|---|---|---|---|---|
 | [anthropics/skills](https://github.com/anthropics/skills) | `2c5958e` | 2026-11-06 | 2026-11-07 | Apache-2.0 (revisar LICENSE.txt de cada skill) | skill-creator, mcp-builder, webapp-testing, frontend-design | vendor/: webapp-testing | 2027-02-07 | ✅ vigente |
 | [github/awesome-copilot](https://github.com/github/awesome-copilot) | `797337f` | 2026-11-07 | 2026-11-07 | MIT | (explorar) | solo enlace | 2027-02-07 | ✅ vigente |
-| [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) | `c1c8a8c` | 2026-09-14 | 2026-11-07 | MIT | security-audit | submódulo `external/cloudflare-security-audit` | 2027-02-07 | ✅ vigente |
+| [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) | `ff8913c` | 2026-12-17 | 2026-12-29 | MIT | security-audit | submódulo `external/cloudflare-security-audit` | 2027-03-29 | ✅ vigente |
 | [SpillwaveSolutions/design-doc-mermaid](https://github.com/SpillwaveSolutions/design-doc-mermaid) | `c36d835` | 2026-08-24 | 2026-12-02 | MIT (declarada en README, sin archivo LICENSE) | design-doc-mermaid | vendor/: design-doc-mermaid | 2027-03-02 | ✅ vigente |
 | [HKUDS/CLI-Anything](https://github.com/HKUDS/CLI-Anything) | 0.4.1 · `34f5195` | 2026-09-22 | 2026-12-20 | Apache-2.0 | cli-anything-hub, cli-hub-meta-skill, cli-anything (plugin) | solo enlace | 2027-03-20 | ✅ vigente |
-| [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | `eb34416` | 2026-12-02 | 2026-12-02 | MIT | netlify-deploy, netlify-functions, netlify-config | submódulo `external/netlify-context-and-tools` | 2027-03-02 | ✅ vigente |
+| [netlify/context-and-tools](https://github.com/netlify/context-and-tools) | `3df2a66` | 2026-12-08 | 2026-12-29 | MIT | netlify-deploy, netlify-functions, netlify-config | submódulo `external/netlify-context-and-tools` | 2027-03-29 | ✅ vigente |
 | [obra/superpowers](https://github.com/obra/superpowers) | 7.0.2 · `22f0b46` | 2026-11-03 | 2026-11-07 | MIT | systematic-debugging, verification-before-completion, test-driven-development, brainstorming + writing-plans + executing-plans | vendor/: systematic-debugging, verification-before-completion, test-driven-development | 2027-02-07 | ✅ vigente |
 | [supabase/agent-skills](https://github.com/supabase/agent-skills) | 0.1.2 · `c9be0e9` | 2026-10-02 | 2026-11-07 | MIT | supabase, supabase-postgres-best-practices | submódulo `external/supabase-agent-skills` | 2027-02-07 | ✅ vigente |
 | [trailofbits/skills](https://github.com/trailofbits/skills) | `e4dd0bb` | 2026-11-06 | 2026-11-07 | CC-BY-SA-4.0 | insecure-defaults, supply-chain-risk-auditor, differential-review, static-analysis, sharp-edges | solo enlace | 2027-02-07 | ✅ vigente |
-| [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | `5a37a63` | 2026-11-20 | 2026-12-02 | MIT (declarada en README, sin archivo LICENSE) | react-best-practices, web-design-guidelines, deploy-to-vercel | submódulo `external/vercel-agent-skills` | 2027-03-02 | ✅ vigente |
+| [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | `18e8440` | 2026-12-11 | 2026-12-29 | MIT (declarada en README, sin archivo LICENSE) | react-best-practices, web-design-guidelines, deploy-to-vercel | submódulo `external/vercel-agent-skills` | 2027-03-29 | ✅ vigente |
 
 ## Recursos externos anti-AI-slop para frontend/UI (bajo demanda)
 
