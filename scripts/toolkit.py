@@ -105,16 +105,29 @@ def git_dates(path: Path) -> tuple[str | None, str | None]:
 
     Ignora commits cuyo mensaje contiene SKIP_DATE_TAG (movimientos, cambios solo de
     metadata, formato): no cambian el contenido, así que no cuentan como "actualizado".
+    Si el archivo tiene cambios sin commitear en el árbol de trabajo, cuenta como
+    actualizado hoy: así el catálogo generado antes de commitear coincide con el que
+    verá CI después del commit (la fecha del commit es la de hoy).
     """
+    rel = str(path.relative_to(ROOT))
     try:
         out = subprocess.run(
             ["git", "log", "--follow", "--format=%cs", "--invert-grep", "--fixed-strings",
-             f"--grep={SKIP_DATE_TAG}", "--", str(path.relative_to(ROOT))],
+             f"--grep={SKIP_DATE_TAG}", "--", rel],
             cwd=ROOT, capture_output=True, text=True, check=True,
         ).stdout.split()
+        dirty = subprocess.run(
+            ["git", "status", "--porcelain", "--", rel],
+            cwd=ROOT, capture_output=True, text=True, check=True,
+        ).stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
         return None, None
-    return (out[-1], out[0]) if out else (None, None)
+    first, last = (out[-1], out[0]) if out else (None, None)
+    if dirty:
+        today = dt.date.today().isoformat()
+        first = first or today
+        last = today
+    return first, last
 
 
 def git(*args: str, cwd: Path = ROOT) -> str | None:
@@ -156,16 +169,19 @@ def submodules() -> list[dict]:
     return out
 
 
-def freshness(review_by: str, today: dt.date, status: str = "active") -> str:
+def freshness(review_by: str, today: dt.date, status: str = "active",
+              relative: bool = True) -> str:
+    """Estado de vigencia. `relative=False` omite los días: CATALOG.md debe ser
+    determinista entre días y zonas horarias para que `catalog --check` no falle."""
     if status == "deprecated":
         return "🗄️ obsoleto"
     if status == "incomplete":
         return "🚧 incompleto"
     days = (parse_date(review_by) - today).days
     if days < 0:
-        return f"⛔ vencido ({-days} d)"
+        return f"⛔ vencido ({-days} d)" if relative else "⛔ vencido"
     if days <= SOON_DAYS:
-        return f"⚠️ vence en {days} d"
+        return f"⚠️ vence en {days} d" if relative else "⚠️ por vencer"
     return "✅ vigente"
 
 
@@ -692,7 +708,7 @@ def render_frontend(frontend: dict, today: dt.date) -> list[str]:
                 meta += f" · v{entry['upstream-version']}"
             review_by = entry.get("review-by", "")
             try:
-                status = freshness(review_by, today)
+                status = freshness(review_by, today, relative=False)
             except (TypeError, ValueError):
                 status = "—"
             meta += (f" · verificado {_cell(entry.get('verified', ''))}"
@@ -741,7 +757,7 @@ def render_catalog(items: list[Item], today: dt.date, frontend: dict | None = No
         "No editar a mano: la fuente de verdad es el frontmatter de cada skill, "
         "`vendor/*/SOURCE.md`, `catalog/community.yaml`, `.gitmodules` y el historial git.",
         ">",
-        "> **Estado**: ✅ vigente · ⚠️ vence en ≤30 días · ⛔ vencido (revisar/actualizar) · "
+        "> **Estado**: ✅ vigente · ⚠️ por vencer (≤30 días) · ⛔ vencido (revisar/actualizar) · "
         "🚧 incompleto · 🗄️ obsoleto. Ventanas de revisión: conceptual 12 meses, "
         "tooling 6, pricing 3, vendor/comunidad 3.",
         "",
@@ -752,14 +768,14 @@ def render_catalog(items: list[Item], today: dt.date, frontend: dict | None = No
     ]
     for i in rows("own"):
         out.append(f"| [`{i.name}`]({i.path}/SKILL.md) | {i.lang} | {i.volatility} | {i.added} "
-                   f"| {i.updated} | {i.review_by} | {freshness(i.review_by, today, i.status)} |")
+                   f"| {i.updated} | {i.review_by} | {freshness(i.review_by, today, i.status, relative=False)} |")
     out += ["", "## Skills autocontenidos (`standalone/`)", "",
             "Se instalan aparte (submódulo o copia manual); `install.sh` no los enlaza.", "",
             "| Skill | Idioma | Volatilidad | Agregado | Actualizado | Revisar antes de | Estado |",
             "|---|---|---|---|---|---|---|"]
     for i in rows("standalone"):
         out.append(f"| [`{i.name}`]({i.path}/SKILL.md) | {i.lang} | {i.volatility} | {i.added} "
-                   f"| {i.updated} | {i.review_by} | {freshness(i.review_by, today, i.status)} |")
+                   f"| {i.updated} | {i.review_by} | {freshness(i.review_by, today, i.status, relative=False)} |")
     out += ["", "## Skills de terceros copiados (`vendor/`)", "",
             "Copias sin modificar, fijadas a un commit. Ver `SOURCE.md` en cada carpeta.", "",
             "| Skill | Upstream | Commit | Fecha del commit | Sincronizado | Licencia "
@@ -769,7 +785,7 @@ def render_catalog(items: list[Item], today: dt.date, frontend: dict | None = No
         repo = i.origin.replace("https://github.com/", "")
         out.append(f"| [`{i.name}`]({i.path}/SKILL.md) | [{repo}]({i.origin}) | `{i.extra['commit']}` "
                    f"| {i.updated} | {i.added} | {i.license} | {i.review_by} "
-                   f"| {freshness(i.review_by, today)} |")
+                   f"| {freshness(i.review_by, today, relative=False)} |")
     out += ["", "## Skills de terceros por submódulo (`external/`)", "",
             "Siguen la rama upstream: `git submodule update --remote` (o el PR mensual de "
             "Dependabot) los trae al día. Clona con `--recurse-submodules`.", "",
@@ -785,7 +801,7 @@ def render_catalog(items: list[Item], today: dt.date, frontend: dict | None = No
         out.append(f"| [`{i.name}`]({i.path}/SKILL.md) | {i.extra['stack']} "
                    f"| [{repo}]({i.origin}) | {i.extra['branch']} "
                    f"| `{i.extra['commit']}` | {i.updated} | {i.license} | {i.review_by} "
-                   f"| {freshness(i.review_by, today)} |")
+                   f"| {freshness(i.review_by, today, relative=False)} |")
     out += ["", "## Paquetes de la comunidad (`catalog/community.yaml`)", "",
             "| Paquete | Versión / commit | Fecha upstream | Verificado | Licencia "
             "| Recomendados | Integración | Revisar antes de | Estado |",
@@ -802,7 +818,7 @@ def render_catalog(items: list[Item], today: dt.date, frontend: dict | None = No
             ven = "solo enlace"
         out.append(f"| [{i.path}](https://github.com/{i.path}) | {vc} | {i.updated} "
                    f"| {i.extra['verified']} | {i.license} | {rec} | {ven} | {i.review_by} "
-                   f"| {freshness(i.review_by, today)} |")
+                   f"| {freshness(i.review_by, today, relative=False)} |")
     out += render_frontend(frontend or {}, today)
     out += ["", "## Subagentes de Claude Code (`adapters/claude-code/agents/`)", "",
             "Fechas derivadas del historial git; revisión a los 6 meses del último cambio "
@@ -813,7 +829,7 @@ def render_catalog(items: list[Item], today: dt.date, frontend: dict | None = No
     for i in rows("agent"):
         skills = ", ".join(i.extra["skills"]) or "—"
         out.append(f"| [`{i.name}`]({i.path}) | {i.extra['model']} | {skills} | {i.added} "
-                   f"| {i.updated} | {i.review_by} | {freshness(i.review_by, today)} |")
+                   f"| {i.updated} | {i.review_by} | {freshness(i.review_by, today, relative=False)} |")
     out.append("")
     return "\n".join(out)
 
@@ -892,22 +908,33 @@ def main(argv=None) -> int:
     e.add_argument("--fail-if-behind", action="store_true",
                    help="exit 1 si algún submódulo o recurso va atrasado o no se pudo consultar")
     for p in (v, c):
-        p.add_argument("--today", type=parse_date, default=dt.date.today(),
-                       help="fecha de referencia (por defecto hoy)")
+        p.add_argument("--today", type=parse_date, default=None,
+                       help="fecha de referencia (por defecto hoy; con catalog --check, "
+                            "la fecha del encabezado de CATALOG.md)")
     args = ap.parse_args(argv)
 
     if args.cmd == "external":
         return cmd_external(args.fail_if_behind)
 
-    items, rep, frontend = collect(args.today)
+    today = args.today or dt.date.today()
+    items, rep, frontend = collect(today)
     if args.cmd == "catalog":
         if rep.errors:
             print(f"ERROR: {len(rep.errors)} errores de validación; no se escribe CATALOG.md. Corre 'validate'.")
             return 1
-        generated = render_catalog(items, args.today, frontend)
         path = ROOT / "CATALOG.md"
         if args.check:
             current = path.read_text(encoding="utf-8") if path.exists() else ""
+            # Compara con la fecha del encabezado: así los estados "por vencer/vencido"
+            # no hacen fallar CI solo porque cambió el día o la zona horaria.
+            check_today = args.today
+            if check_today is None:
+                m = re.search(
+                    r"^> Generado por `python3 scripts/toolkit\.py catalog` el \*\*(\d{4}-\d{2}-\d{2})\*\*\.",
+                    current, re.MULTILINE)
+                check_today = parse_date(m.group(1)) if m else today
+            generated = render_catalog(items, check_today, frontend)
+
             def norm_dates(text: str) -> list[str]:
                 return [line for line in text.splitlines()
                         if not line.startswith("> Generado por `python3 scripts/toolkit.py catalog` el ")]
@@ -916,6 +943,7 @@ def main(argv=None) -> int:
                 return 0
             print("CATALOG.md desactualizado. Regenera con 'python3 scripts/toolkit.py catalog'.")
             return 1
+        generated = render_catalog(items, today, frontend)
         path.write_text(generated, encoding="utf-8")
         print(f"CATALOG.md generado ({len(items)} elementos).")
         return 0

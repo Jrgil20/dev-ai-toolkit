@@ -177,7 +177,7 @@ Comandos de instalación y commits verificados en [catalog/community.yaml](catal
 
 ## Auditoría
 
-- **2026-12-28 — Auditoría integral con Claude Opus 5.6 (Perplexity Computer, modo Standard).** Alcance: `main` en `43ae1e6`. Resultado: 0 críticos, 9 altos, 34 medios, 31 bajos; informe en [`docs/audits/2026-12-28-auditoria-claude-opus-5.6.md`](docs/audits/2026-12-28-auditoria-claude-opus-5.6.md). Las correcciones aplicadas están en `CHANGELOG.md`.
+- **2026-12-28 — Auditoría integral con Claude Opus 5.6 (Perplexity Computer, modo Standard).** Alcance: `main` en `43ae1e6`. Resultado: 0 críticos, 9 altos, 34 medios, 31 bajos; informe en [`docs/audits/2026-12-28-auditoria-claude-opus-5.6.md`](docs/audits/2026-12-28-auditoria-claude-opus-5.6.md). Las correcciones aplicadas están en `CHANGELOG.md` (commit `6cbe7ce`).
 
 ## Diseño de ahorro de tokens
 

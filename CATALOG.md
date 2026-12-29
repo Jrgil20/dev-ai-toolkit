@@ -2,7 +2,7 @@
 
 > Generado por `python3 scripts/toolkit.py catalog` el **2026-12-28**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `.gitmodules` y el historial git.
 >
-> **Estado**: ✅ vigente · ⚠️ vence en ≤30 días · ⛔ vencido (revisar/actualizar) · 🚧 incompleto · 🗄️ obsoleto. Ventanas de revisión: conceptual 12 meses, tooling 6, pricing 3, vendor/comunidad 3.
+> **Estado**: ✅ vigente · ⚠️ por vencer (≤30 días) · ⛔ vencido (revisar/actualizar) · 🚧 incompleto · 🗄️ obsoleto. Ventanas de revisión: conceptual 12 meses, tooling 6, pricing 3, vendor/comunidad 3.
 
 ## Skills propios (`skills/`)
 
@@ -210,7 +210,7 @@ Fechas derivadas del historial git; revisión a los 6 meses del último cambio (
 | Agente | Modelo | Skills precargados | Agregado | Actualizado | Revisar antes de | Estado |
 |---|---|---|---|---|---|---|
 | [`arch-auditor`](adapters/claude-code/agents/arch-auditor.md) | inherit | clean-architecture, ddd-patterns | 2026-07-01 | 2026-12-02 | 2027-06-02 | ✅ vigente |
-| [`code-reviewer`](adapters/claude-code/agents/code-reviewer.md) | inherit | code-review, clean-architecture | 2026-07-01 | 2026-12-02 | 2027-06-02 | ✅ vigente |
+| [`code-reviewer`](adapters/claude-code/agents/code-reviewer.md) | inherit | code-review, clean-architecture | 2026-07-01 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 | [`falsifier`](adapters/claude-code/agents/falsifier.md) | inherit | adversarial-verification, property-based-testing | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`test-runner`](adapters/claude-code/agents/test-runner.md) | haiku | — | 2026-07-01 | 2026-12-02 | 2027-06-02 | ✅ vigente |
 | [`usage-extractor`](adapters/claude-code/agents/usage-extractor.md) | haiku | ai-usage-report | 2026-07-01 | 2026-12-02 | 2027-06-02 | ✅ vigente |
