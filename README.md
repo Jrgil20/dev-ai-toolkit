@@ -226,7 +226,7 @@ Los symlinks apuntan al repo: `git pull` propaga cambios sin reinstalar. Si ya e
 
 ### Otros agentes (Cursor, Antigravity, OpenCode, Gemini CLI...)
 
-Ver [docs/agent-installation-spec.md](docs/agent-installation-spec.md): matriz de rutas por agente y protocolo de symlinks.
+Ver [docs/agent-installation-spec.md](docs/agent-installation-spec.md): matriz de rutas por agente y protocolo de symlinks. Para comunicación bidireccional entre agentes en dos máquinas locales sobre WireGuard, ver [docs/agent-bridge.md](docs/agent-bridge.md).
 
 ### claude.ai
 

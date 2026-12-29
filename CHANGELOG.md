@@ -101,6 +101,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). F
 - Revisión técnica: `GOTO` acotado a 11 bits (`main < 0x800`), advertencia de `.data`/`.bss` sin `crt0`, prescaler 1:256 explícito y receta de antirrebote corregida (flag en ISR + temporización fuera); referencias generalizadas con rutas Linux/macOS.
 - `CATALOG.md`: entrada generada.
 
+## 2026-12-05 — Guía de puente bidireccional entre agentes (WireGuard + HTTP)
+
+### Agregado
+- `docs/agent-bridge.md`: documentación completa de `agent-bridge` v0.2 sobre WireGuard `wg0` (`10.10.0.0/30`), incluyendo persistencia SQLite WAL, logs NDJSON rotativos, rate limiting por peer, streaming NDJSON chunked (`/tasks/<id>/events?since=`), cancelación de tareas, permisos headless por tarea (`--settings`), shim MCP stdio (`bridge_mcp.py`), sincronización con repositorio Git bare + hook `post-receive`, persistencia (`systemd --user` + linger / Task Scheduler) y hallazgos verificados Linux ↔ Windows.
+
 ## 2026-12-03 — Skill `file-organization`
 
 ### Agregado
