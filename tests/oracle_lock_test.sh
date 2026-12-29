@@ -118,5 +118,48 @@ check "symlink añadido: se reporta" contains "$OUT" "SYMLINK"
 run_in "$EMPTY" lock --file bad.lock spec
 check "lock con symlink: sale 2" test "$CODE" -eq 2
 
+# --- La cabecera se exige en la primera línea, aunque los hashes sean válidos
+HDR="$WORK/lock-header"
+mkdir -p "$HDR"
+echo "spec v1" > "$HDR/a.md"
+run_in "$HDR" lock --file ok.lock a.md
+ENTRY="$(tail -n 1 "$HDR/ok.lock")"
+rejects() {  # rejects <descripción> <manifiesto>
+  printf '%s' "$2" > "$HDR/bad.lock"
+  run_in "$HDR" verify --file bad.lock
+  check "cabecera ($1): sale 2" test "$CODE" -eq 2
+  check "cabecera ($1): lo explica" contains "$ERR" "falta la cabecera"
+}
+rejects "ausente, hash válido" "$ENTRY"$'\n'
+rejects "primera línea vacía, sin cabecera" $'\n'"$ENTRY"$'\n'
+rejects "varias líneas vacías" $'\n\n\n'"$ENTRY"$'\n'
+rejects "cabecera en la segunda línea" $'\n# oracle-lock v1\n'"$ENTRY"$'\n'
+rejects "otro comentario primero" $'# nota\n'"$ENTRY"$'\n'
+rejects "espacios en la primera línea" $'  \n'"$ENTRY"$'\n'
+printf '# oracle-lock v1\n\n%s\n\n' "$ENTRY" > "$HDR/blank.lock"
+run_in "$HDR" verify --file blank.lock
+check "cabecera correcta con líneas vacías después: sale 0" test "$CODE" -eq 0
+
+# --- Symlinks: archivo bloqueado reemplazado, y directorio raíz que es symlink
+cp "$HDR/a.md" "$HDR/copy.md"
+rm "$HDR/a.md"
+ln -s copy.md "$HDR/a.md"
+run_in "$HDR" verify --file ok.lock
+check "archivo reemplazado por symlink de igual contenido: sale 1" test "$CODE" -eq 1
+check "archivo reemplazado por symlink: lo nombra" contains "$OUT" "a.md"
+mkdir "$HDR/real"
+echo "spec" > "$HDR/real/b.md"
+ln -s real "$HDR/linked"
+run_in "$HDR" lock --file dir.lock linked
+check "lock de directorio symlink: sale 2" test "$CODE" -eq 2
+check "lock de directorio symlink: lo explica" contains "$ERR" "symlinks"
+check "lock de directorio symlink: no escribe manifiesto" test ! -e "$HDR/dir.lock"
+# El archivo enlazado va como argumento directo: dentro de un directorio lo ve otra guarda.
+echo contenido > "$HDR/real.md"
+ln -s real.md "$HDR/enlace.md"
+run_in "$HDR" lock enlace.md --file enlace.lock
+check "lock de archivo symlink: sale 2" test "$CODE" -eq 2
+check "lock de archivo symlink: no escribe manifiesto" test ! -e "$HDR/enlace.lock"
+
 echo "oracle_lock_test: $passed passed, $failed failed"
 (( failed == 0 ))

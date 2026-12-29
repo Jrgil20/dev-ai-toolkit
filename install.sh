@@ -26,6 +26,7 @@
 #   - Si existe otra cosa con ese nombre → se omite con [WARN]; nunca se sobreescribe.
 # standalone/ no se enlaza: esos skills se instalan aparte (ver su README).
 set -euo pipefail
+unset CDPATH   # con CDPATH, `cd` imprime la ruta y corrompe REPO_DIR
 
 _SOURCE="${BASH_SOURCE[0]}"
 while [[ -L "$_SOURCE" ]]; do
@@ -43,6 +44,27 @@ LIST_STACKS=0
 PROJECT=0
 WITH_BASE=0
 
+trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; printf '%s' "${s%"${s##*[![:space:]]}"}"; }
+
+# Recorta cada elemento de la lista ANTES de validarla: un valor en blanco no puede
+# acabar equivaliendo a "sin --stack" (instalaría todo lo general).
+set_stack() {
+  local rest="$1," item; local -a items=()
+  while [[ -n "$rest" ]]; do
+    item="$(trim "${rest%%,*}")"; rest="${rest#*,}"
+    [[ -z "$rest" && -z "$item" && ${#items[@]} -gt 0 ]] && break   # coma final: se tolera
+    items+=("$item")
+  done
+  if [[ ${#items[@]} -eq 1 && ( -z "${items[0]}" || "${items[0]}" == -* ) ]]; then
+    echo "Error: --stack requiere un valor (auto|supabase,netlify,vercel,react)." >&2; exit 2
+  fi
+  for item in "${items[@]}"; do
+    [[ -n "$item" ]] || { echo "Error: --stack contiene un valor vacío." >&2; exit 2; }
+    [[ "$item" != *[[:space:]]* ]] || { echo "Error: stack desconocido '$item'." >&2; exit 2; }
+  done
+  STACK_ARG="$(IFS=,; printf '%s' "${items[*]}")"
+}
+
 while (( $# )); do
   case "$1" in
     --project)     BASE="$(pwd)/.claude"; PROJECT=1 ;;
@@ -53,16 +75,18 @@ while (( $# )); do
     --list-stacks) LIST_STACKS=1 ;;
     --stack)
       shift
-      [[ $# -gt 0 && -n "$1" && "$1" != -* ]] || { echo "Error: --stack requiere un valor (auto|supabase,netlify,vercel,react)." >&2; exit 2; }
-      STACK_ARG="$1" ;;
-    --stack=*)
-      STACK_ARG="${1#--stack=}"
-      [[ -n "$STACK_ARG" ]] || { echo "Error: --stack requiere un valor (auto|supabase,netlify,vercel,react)." >&2; exit 2; } ;;
+      set_stack "${1-}" ;;
+    --stack=*)     set_stack "${1#--stack=}" ;;
     -h|--help)     sed -n '2,27p' "$0"; exit 0 ;;
     *) echo "Opción desconocida: $1" >&2; exit 2 ;;
   esac
   shift
 done
+
+_own_skills=("$REPO_DIR"/skills/*/SKILL.md)
+if [[ ! -f "${_own_skills[0]}" ]]; then
+  echo "Error: no hay skills en $REPO_DIR/skills (¿instalación corrupta?)." >&2; exit 1
+fi
 
 gm() { git -C "$REPO_DIR" config -f .gitmodules "$@" 2>/dev/null || true; }
 
@@ -81,44 +105,180 @@ external_entries() {
   done
 }
 
+# Detección de dependencias. Los archivos del proyecto son datos: nunca se ejecuta nada
+# suyo. `python3 -I` es obligatorio: sin él, el directorio actual y PYTHONPATH entran en
+# sys.path y un json.py del proyecto se ejecutaría, incluso con --dry-run.
+
+# Respaldo sin python3: claves de las secciones de dependencias de package.json.
+pkg_deps_awk() {
+  LC_ALL=C awk '
+    BEGIN { n = split("dependencies devDependencies peerDependencies optionalDependencies", a, " ")
+            for (i = 1; i <= n; i++) section[a[i]] = 1 }
+    { if (NR == 1) sub(/^\357\273\277/, "")
+      len = length($0)
+      for (i = 1; i <= len; i++) {
+        c = substr($0, i, 1)
+        if (instr) {
+          if (esc) { esc = 0; str = str c }
+          else if (c == "\\") { esc = 1; str = str c }
+          else if (c == "\"") instr = 0
+          else str = str c
+        }
+        else if (c == "\"") { instr = 1; str = "" }
+        else if (c == "{" || c == "[") { depth++; kind[depth] = c }
+        else if (c == "}" || c == "]") depth--
+        else if (c == ":") {
+          if (depth == 1) top = str
+          else if (depth == 2 && kind[2] == "{" && (top in section)) print str
+        }
+      }
+    }' package.json
+}
+
 # Lista los nombres de dependencias declarados en package.json (no palabras clave ni scripts).
 pkg_deps() {
   [[ -f package.json ]] || return 0
-  if command -v python3 >/dev/null 2>&1; then
-    python3 - <<'PY'
+  if ! command -v python3 >/dev/null 2>&1; then pkg_deps_awk; return; fi
+  python3 -I - <<'PY'
 import json
+import sys
 try:
-    data = json.load(open("package.json", encoding="utf-8"))
-except Exception:
+    with open("package.json", encoding="utf-8-sig") as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict):
+        raise ValueError("no es un objeto JSON")
+except Exception as exc:
+    print(f"  [WARN] no se pudo leer package.json ({type(exc).__name__}); no se usa para detectar stacks.",
+          file=sys.stderr)
     raise SystemExit(0)
 for section in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
     deps = data.get(section)
     if isinstance(deps, dict):
         for name in deps:
-            print(name)
+            if name and not any(ch.isspace() for ch in name):
+                print(name)
 PY
-  else
-    grep -oE '"[^"]+"[[:space:]]*:' package.json | sed -E 's/^"([^"]+)".*/\1/' || true
-  fi
 }
 
-py_has_dep() {  # py_has_dep <name>: busca en requirements.txt / pyproject.toml
-  local name="$1"
-  local re="[\"']?${name}([<>=!~ ;\[]|[\"']|$)"
-  local files=()
-  [[ -f requirements.txt ]] && files+=(requirements.txt)
-  [[ -f pyproject.toml ]] && files+=(pyproject.toml)
-  (( ${#files[@]} )) || return 1
-  grep -qiE "$re" "${files[@]}"
+# Respaldo sin tomllib (Python < 3.11) o sin python3: lee las tablas y listas habituales
+# de pyproject.toml. No cubre dependencias escritas como tabla en línea ({a = [...]}).
+pyproject_specs_awk() {
+  LC_ALL=C awk '
+    function poetry(full) {
+      if (match(full, /^tool\.poetry\.(group\.[^.]+\.)?(dev-)?dependencies\./)) {
+        full = substr(full, RLENGTH + 1); sub(/\..*/, "", full); print full
+      }
+    }
+    function scan(s,   i, c, q, len) {   # recorre un valor; depth y ml persisten entre líneas
+      len = length(s); i = 1
+      while (i <= len) {
+        if (ml != "") {                  # dentro de una cadena de varias líneas
+          if (substr(s, i, 3) == ml) { ml = ""; i += 3 } else i++
+          continue
+        }
+        c = substr(s, i, 1)
+        if (c == "#") return
+        if (c == "\"" || c == "\047") {
+          if (substr(s, i, 3) == c c c) { ml = c c c; i += 3; continue }
+          q = ""; i++
+          while (i <= len && substr(s, i, 1) != c) {
+            if (c == "\"" && substr(s, i, 1) == "\\") { q = q substr(s, i, 1); i++ }
+            q = q substr(s, i, 1); i++
+          }
+          if (want && depth == 1) print q
+        }
+        else if (c == "[" || c == "{") depth++
+        else if (c == "]" || c == "}") depth--
+        i++
+      }
+    }
+    { if (NR == 1) sub(/^\357\273\277/, "")
+      if (ml != "" || depth > 0) { scan($0); next }
+      line = $0; sub(/^[ \t]+/, "", line)
+      if (line == "" || line ~ /^#/) next
+      if (line ~ /^\[/) {
+        sub(/\].*/, "", line); gsub(/[][ \t"\047]/, "", line)
+        table = line; poetry(table); next
+      }
+      eq = index(line, "="); if (!eq) next
+      key = substr(line, 1, eq - 1); gsub(/[ \t"\047]/, "", key)
+      full = (table == "" ? key : table "." key)
+      poetry(full)
+      want = (full ~ /^project\.dependencies$/ || full ~ /^project\.optional-dependencies\.[^.]+$/ ||
+              full ~ /^dependency-groups\.[^.]+$/ || full ~ /^tool\.uv\.dev-dependencies$/ ||
+              full ~ /^tool\.pdm\.dev-dependencies\.[^.]+$/)
+      depth = 0; scan(substr(line, eq + 1))
+    }' pyproject.toml
+}
+
+# Requisitos declarados en pyproject.toml, uno por línea (PEP 621, PEP 735, Poetry, uv y PDM).
+pyproject_specs() {
+  [[ -f pyproject.toml ]] || return 0
+  local rc=3
+  if command -v python3 >/dev/null 2>&1; then
+    rc=0
+    python3 -I - <<'PY' || rc=$?
+import sys
+try:
+    import tomllib
+except ImportError:
+    raise SystemExit(3)
+try:
+    with open("pyproject.toml", "rb") as fh:
+        data = tomllib.loads(fh.read().decode("utf-8-sig"))
+except Exception as exc:
+    print(f"  [WARN] no se pudo leer pyproject.toml ({type(exc).__name__}); no se usa para detectar stacks.",
+          file=sys.stderr)
+    raise SystemExit(0)
+
+
+def table(*path):
+    node = data
+    for key in path:
+        node = node.get(key) if isinstance(node, dict) else None
+    return node if isinstance(node, dict) else {}
+
+
+lists = [table("project").get("dependencies"), table("tool", "uv").get("dev-dependencies")]
+for groups in (table("project", "optional-dependencies"), table("dependency-groups"),
+               table("tool", "pdm", "dev-dependencies")):
+    lists.extend(groups.values())
+specs = [item for items in lists if isinstance(items, list) for item in items if isinstance(item, str)]
+poetry = ("tool", "poetry")
+specs += list(table(*poetry, "dependencies")) + list(table(*poetry, "dev-dependencies"))
+for group in table(*poetry, "group"):
+    specs += list(table(*poetry, "group", group, "dependencies"))
+for spec in specs:
+    print(" ".join(spec.split()))
+PY
+  fi
+  if (( rc == 3 )); then pyproject_specs_awk; return; fi
+  return "$rc"
+}
+
+# Nombres normalizados (PEP 503) de las dependencias Python. El nombre se ancla al inicio
+# del requisito: ni comentarios, ni 'my-supabase', ni opciones de pip cuentan.
+py_deps() {
+  {
+    if [[ -f requirements.txt ]]; then cat requirements.txt; echo; fi
+    pyproject_specs
+  } | LC_ALL=C awk '
+    { sub(/^\357\273\277/, ""); sub(/\r$/, ""); sub(/^[ \t]+/, "")
+      if (!match($0, /^[A-Za-z0-9][A-Za-z0-9._-]*/)) next
+      name = substr($0, 1, RLENGTH); rest = substr($0, RLENGTH + 1)
+      if (rest != "" && rest !~ /^[[<>=!~;@( \t]/) next
+      gsub(/[-_.]+/, "-", name); print tolower(name)
+    }'
 }
 
 # Detecta stacks en el directorio actual (el proyecto donde corres el script).
 detect_stacks() {
-  local found=() deps
+  local found=() deps pydeps
   deps="$(pkg_deps)"
+  pydeps="$(py_deps)"
   if [[ -f supabase/config.toml ]] || grep -q '^@supabase/' <<<"$deps" \
-     || py_has_dep supabase; then found+=(supabase); fi
-  if [[ -f netlify.toml || -d .netlify ]] || grep -qE '^(netlify-cli|netlify|@netlify/)' <<<"$deps"; then found+=(netlify); fi
+     || grep -qxF 'supabase' <<<"$pydeps"; then found+=(supabase); fi
+  if [[ -f netlify.toml || -d .netlify ]] || grep -qE '^(netlify-cli$|netlify$|@netlify/)' <<<"$deps"; then found+=(netlify); fi
   if [[ -f vercel.json || -d .vercel ]] || grep -qxF 'vercel' <<<"$deps"; then found+=(vercel); fi
   if grep -qxF 'react' <<<"$deps"; then found+=(react); fi
   (IFS=,; echo "${found[*]:-}")
@@ -132,13 +292,9 @@ if (( LIST_STACKS )); then
 fi
 
 if [[ -n "$STACK_ARG" && "$STACK_ARG" != "auto" ]]; then
-  STACK_ARG="$(printf '%s' "$STACK_ARG" | tr -d '[:space:]')"
   IFS=',' read -r -a _stacks_req <<< "$STACK_ARG"
   _stacks_known="$(external_entries | awk -F'\t' '$3!="general"{print $3}' | sort -u | paste -sd, -)"
   for _s in "${_stacks_req[@]}"; do
-    if [[ -z "$_s" ]]; then
-      echo "Error: --stack contiene un valor vacío." >&2; exit 2
-    fi
     if [[ ",$_stacks_known," != *",$_s,"* ]]; then
       echo "Error: stack desconocido '$_s'. Disponibles: ${_stacks_known:-ninguno}." >&2
       exit 2
@@ -171,11 +327,11 @@ installed=0; skipped=0; ok=0
 
 link() {  # link <origen> <destino> <etiqueta>
   local src="$1" dest="$2" label="$3"
-  if [[ -L "$dest" && "$(readlink "$dest")" == "$src" ]]; then
+  if [[ -L "$dest" && ( "$(readlink "$dest")" == "$src" || "$dest" -ef "$src" ) ]]; then
     echo "  [OK]   $label ya enlazado"; ok=$((ok + 1)); return
   fi
   if [[ -L "$dest" && ! -e "$dest" ]]; then
-    echo "  [WARN] $label: '$dest' es un enlace roto → $(readlink "$dest"). Repáralo con 'ln -sfn <origen> $dest' o elimínalo; se omite."
+    echo "  [WARN] $label: '$dest' es un enlace roto → $(readlink "$dest"). Repáralo con: ln -sfn '$src' '$dest' (o elimínalo); se omite."
     skipped=$((skipped + 1)); return
   fi
   if [[ -e "$dest" || -L "$dest" ]]; then

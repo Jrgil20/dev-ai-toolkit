@@ -4,17 +4,59 @@ Referencia de auditoría. Cargar solo durante revisiones de arquitectura.
 
 ## Cómo detectar mecánicamente
 
-Estos `grep` son una **heurística** de primer filtro, no un oráculo: no resuelven alias, reexportaciones, imports dinámicos ni dependencias transitivas, y pueden dar falsos positivos y negativos. Para reglas bloqueantes en CI usa `../architecture-fitness-functions/SKILL.md` (dependency-cruiser, import-linter, ArchUnit, Semgrep).
+Este bloque es una **heurística** de primer filtro, no un oráculo. Para reglas bloqueantes en CI usa el skill `architecture-fitness-functions` (dependency-cruiser, import-linter, ArchUnit, Semgrep).
 
-Busca imports prohibidos sobre cada capa (ajusta rutas y extensiones al proyecto):
+Busca imports prohibidos en Python y en TypeScript/JavaScript. Ajusta las dos últimas líneas a las carpetas del proyecto y ejecuta el bloque entero con `bash`:
 
 ```bash
-# Domain importando hacia afuera (debe dar 0 resultados)
-grep -rnE "(from[[:space:]]+['\"](@/)?(application|adapters|infrastructure|infra|presentation|ui)(/|['\"])|from[[:space:]]+(\./|\.\./)+(application|adapters|infrastructure|infra|presentation|ui)|from[[:space:]]+[A-Za-z0-9_.]*\.(application|adapters|infrastructure|infra|presentation|ui)\b|from[[:space:]]+(sqlalchemy|fastapi|requests|boto3|prisma|django|flask)\b|import[[:space:]]+(sqlalchemy|fastapi|requests|boto3|prisma|django|flask)\b)" src/domain/
+export LC_ALL=C
+w='[A-Za-z0-9_]'; fin='([^A-Za-z0-9_]|$)'; q="[\"'\`]"
+ini="^([^#\"']*[;:])?[[:space:]]*"                             # inicio de sentencia Python, nunca un comentario
+lista="($w[A-Za-z0-9_.]*([[:space:]]+as[[:space:]]+$w+)?[[:space:]]*,[[:space:]]*)*"  # `import os, sys, ...`
+js="^(([^/]|/[^/*])*[^A-Za-z0-9_\$./])?(from|import|require)[[:space:]]*\(?[[:space:]]*$q"  # texto previo sin // ni /*
+py_fw='sqlalchemy|fastapi|requests|boto3|prisma|django|flask'
+js_fw='@prisma/client|typeorm|sequelize|mongoose|express|fastify|@nestjs/[a-z-]+|axios'
+fallo=0
 
-# Application importando infraestructura (debe dar 0 resultados)
-grep -rnE "(from[[:space:]]+['\"](@/)?(adapters|infrastructure|infra|presentation|ui)(/|['\"])|from[[:space:]]+(\./|\.\./)+(adapters|infrastructure|infra|presentation|ui)|from[[:space:]]+[A-Za-z0-9_.]*\.(adapters|infrastructure|infra|presentation|ui)\b|from[[:space:]]+(sqlalchemy|fastapi|requests|django|flask)\b|import[[:space:]]+(sqlalchemy|fastapi|requests|django|flask)\b)" src/application/
+# buscar CARPETA EXTENSIONES PATRÓN [EXCEPCIÓN]: imprime cada import prohibido.
+buscar() {
+  local rc=0 e inc=() hits
+  for e in $2; do inc+=("--include=*.$e"); done
+  hits="$(grep -raHnE "${inc[@]}" -e "$3" "$1")" || rc=$?
+  if [ "$rc" -gt 1 ]; then echo "ERROR: grep no pudo revisar $1 (código $rc)"; fallo=2; return; fi
+  if [ -n "${4:-}" ] && [ -n "$hits" ]; then hits="$(printf '%s\n' "$hits" | grep -avE -e "$4")"; fi
+  if [ -n "$hits" ]; then printf '%s\n' "$hits"; [ "$fallo" -eq 2 ] || fallo=1; fi
+}
+
+# revisar CARPETA CAPAS_PROHIBIDAS CAPAS_PERMITIDAS (`app.domain.infra` pertenece a domain: no es una violación)
+revisar() {
+  local py='py pyi' ts='ts tsx mts cts js jsx mjs cjs vue svelte' n
+  n="$(find "$1" -type f \( -name '*.py' -o -name '*.pyi' -o -name '*.[jt]s' -o -name '*.[jt]sx' -o -name '*.[cm][jt]s' -o -name '*.vue' -o -name '*.svelte' \) 2>/dev/null | wc -l)"
+  if [ "$n" -eq 0 ]; then echo "ERROR: $1 no existe o no tiene archivos Python ni TS/JS"; fallo=2; return; fi
+  buscar "$1" "$py" "$ini(from[[:space:]]+|import[[:space:]]+$lista)\.*($w+\.)*($2)$fin" \
+    ":[0-9]+:[[:space:]]*(from[[:space:]]+\.*($w+\.)*($3)\.($w+\.)*($2)$fin|import[[:space:]]+($w+\.)*($3)\.($w+\.)*($2)[^,;]*\$)"
+  buscar "$1" "$py" "${ini}from[[:space:]]+\.*($w+\.)*$w*[[:space:]]+import[[:space:]]*\(?[[:space:]]*$lista($2)$fin" \
+    ":[0-9]+:[[:space:]]*from[[:space:]]+\.*($w+\.)*($3)(\.$w+)*[[:space:]]+import"
+  buscar "$1" "$py" "$ini(from|import)[[:space:]]+$lista($py_fw)$fin"
+  buscar "$1" "$ts" "$js([^\"'\`]*/)?($2)([/.]|$q)" ":[0-9]+:([[:space:]]*\*|.*$q([^\"'\`]*/)?($3)/([^\"'\`]*/)?($2)([/.]|$q))"
+  buscar "$1" "$ts" "$js(($js_fw)(/|$q)|(\.\./)*\.\.(/index[^/]*|/)?$q)" ":[0-9]+:[[:space:]]*\*"
+  echo "$1: $n archivos revisados"
+}
+
+revisar src/domain 'application|adapters|infrastructure|infra|presentation|ui' 'domain'
+revisar src/application 'adapters|infrastructure|infra|presentation|ui' 'application|domain'
+case "$fallo" in 0) echo "LIMPIO" ;; 1) echo "HAY VIOLACIONES" ;; *) echo "REVISIÓN INCOMPLETA" ;; esac
+(exit "$fallo")
 ```
+
+Solo `LIMPIO` (código 0) significa que no se encontraron imports prohibidos. `HAY VIOLACIONES` sale con 1. `REVISIÓN INCOMPLETA` sale con 2: una carpeta no existe, no tiene archivos o `grep` falló; nunca lo reportes como limpio.
+
+Límites conocidos, a revisar a mano:
+- No resuelve alias propios, reexportaciones, `importlib`, dependencias transitivas ni un `from x import (` repartido en varias líneas.
+- `from '..'` se marca siempre: desde la raíz de la capa sale de ella, pero en una subcarpeta puede ser su propio índice.
+- Una subcarpeta propia llamada como otra capa (`./ui/` dentro de `domain/`) y el código citado en un docstring o en un comentario de varias líneas también se marcan.
+
+Sin shell (solo Grep), busca en cada capa los imports cuyo primer segmento de capa sea uno prohibido: en Python `^\s*(from|import)\s+\.*(\w+\.)*(infrastructure|infra|adapters|…)\b` y `^\s*from\s+\S+\s+import\s+.*\b(infrastructure|…)\b`; en TS/JS `(from|import|require)\s*\(?\s*["']([^"']*/)?(infrastructure|…)(/|["'])`. Descarta los que pasan antes por la propia capa, como `app.domain.infra`.
 
 ## Catálogo de violaciones frecuentes
 

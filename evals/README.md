@@ -90,6 +90,13 @@ registran los demás skills invocados o leídos. Si no hay eventos o aparece un 
 caso queda **`error`**, no «no disparó»; si todos los casos son error, el comando sale
 con 2 y un mensaje accionable.
 
+| Código de `run` | Significado |
+|---|---|
+| 0 | casos ejecutados; con `--fail-on-miss`, además sin fallos ni errores |
+| 1 | `--fail-on-miss` y algún caso falló o dio error |
+| 2 | uso inválido, o todos los casos dieron error |
+| 128+N | interrumpido por la señal N (130 con Ctrl-C); termina la CLI y no guarda resultados |
+
 **Qué mide**: activación en `must_trigger` (debe disparar) y `must_not_trigger` (no
 debe disparar). **Qué no mide**: calidad, formato ni trayectoria de la respuesta.
 

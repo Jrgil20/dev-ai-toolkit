@@ -604,5 +604,131 @@ export HOME="$OLD_HOME"
 check "agy instalado proyecto (.agent/skills): sale 0" test "$CODE" -eq 0
 check "agy instalado proyecto (.agent/skills): no avisa" lacks "$(cat "$WORK/stderr")" "no está instalado"
 
+# --- 27. Ctrl-C, SIGTERM, SIGHUP y timeout terminan el CLI y a sus hijos del mismo grupo ---
+# El CLI falso abre un FIFO y lo comparte con su hijo. El arnés no depende de esperas fijas:
+# sabe que ambos arrancaron porque escriben su PID, y que murieron porque el FIFO llega a EOF.
+make_tree "$WORK/sig-tree"
+mkdir -p "$WORK/sig-bin"
+cat > "$WORK/sig-bin/opencode" <<'EOF'
+#!/usr/bin/env bash
+exec 9>"$SIG_FIFO"
+bash -c 'echo "nieto $$" >&9; while :; do sleep 1; done' &
+echo "cli $$" >&9
+[ "$SIG_MODE" = huerfano ] && exit 0
+wait
+EOF
+cp "$WORK/sig-bin/opencode" "$WORK/sig-bin/agy"
+chmod +x "$WORK/sig-bin/opencode" "$WORK/sig-bin/agy"
+cat > "$WORK/harness.py" <<'PY'
+"""harness.py SCRIPT ROOT WORK SEÑAL|timeout MODO RUNNER -> 'rc=N muertos=si|no tmp=N'."""
+import os
+import select
+import signal
+import subprocess
+import sys
+import time
+
+script, root, work, how, mode, runner = sys.argv[1:7]
+fifo = os.path.join(work, "fifo")
+tmp = os.path.join(work, "sig-tmp")
+os.makedirs(tmp, exist_ok=True)
+if os.path.exists(fifo):
+    os.unlink(fifo)
+os.mkfifo(fifo)
+fd = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
+env = dict(os.environ, SIG_FIFO=fifo, SIG_MODE=mode, TMPDIR=tmp,
+           PATH=os.path.join(work, "sig-bin") + os.pathsep + os.environ["PATH"])
+# SIGINT puede llegar ignorada desde el shell; el hijo debe empezar con el valor por defecto.
+signal.signal(signal.SIGINT, signal.default_int_handler)
+proc = subprocess.Popen(
+    [sys.executable, script, "run", "demo-skill", "--root", root, "--runner", runner,
+     "--case", "must", "--timeout", "1" if how == "timeout" else "600", "--out", "-"],
+    env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def read(seconds, stop):
+    """Lee el FIFO hasta que stop(datos, eof) sea cierto; False si se agota el margen."""
+    global data
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        eof = False
+        if select.select([fd], [], [], 0.05)[0]:
+            chunk = os.read(fd, 4096)
+            eof = not chunk
+            data += chunk
+        if stop(data, eof):
+            return True
+        if eof:
+            time.sleep(0.01)
+    return False
+
+
+data = b""
+started = read(60, lambda seen, _eof: seen.count(b"\n") >= 2 or proc.poll() is not None)
+if how != "timeout":
+    os.killpg(proc.pid, getattr(signal, how))   # como la terminal: a todo el grupo
+try:
+    rc = proc.wait(timeout=60)
+except subprocess.TimeoutExpired:
+    rc = "colgado"
+    proc.kill()
+# Si algo sobrevive no hay EOF; este margen solo se consume entero cuando el test falla.
+dead = read(5, lambda _seen, eof: eof) and started and data.count(b"\n") >= 2
+if not dead:
+    for line in data.decode().splitlines():
+        try:
+            os.kill(int(line.split()[1]), signal.SIGKILL)
+        except (ProcessLookupError, ValueError, IndexError):
+            pass
+print(f"rc={rc} muertos={'si' if dead else 'no'} tmp={len(os.listdir(tmp))}")
+PY
+sig_check() {  # sig_check <descripción> <esperado> <señal|timeout> <modo> <runner>
+  local got
+  got="$(python3 "$WORK/harness.py" "$SCRIPT" "$WORK/sig-tree" "$WORK" "$3" "$4" "$5" 2>&1)"
+  check "$1: esperado '$2', obtenido '$got'" test "$got" = "$2"
+}
+sig_check "SIGINT (opencode)" "rc=130 muertos=si tmp=0" SIGINT normal opencode
+sig_check "SIGINT (agy)" "rc=130 muertos=si tmp=0" SIGINT normal agy
+sig_check "SIGTERM" "rc=143 muertos=si tmp=0" SIGTERM normal opencode
+sig_check "SIGHUP" "rc=129 muertos=si tmp=0" SIGHUP normal opencode
+sig_check "SIGINT con el CLI ya terminado y un hijo vivo" "rc=130 muertos=si tmp=0" SIGINT huerfano opencode
+sig_check "timeout" "rc=2 muertos=si tmp=0" timeout normal opencode
+sig_check "timeout con el CLI ya terminado y un hijo vivo" "rc=2 muertos=si tmp=0" timeout huerfano opencode
+
+# --- 28. Entradas inválidas se rechazan antes de ejecutar; la salida no UTF-8 no pierde resultados ---
+mkdir -p "$WORK/raw-bin"
+cat > "$WORK/raw-bin/opencode" <<'EOF'
+#!/usr/bin/env bash
+echo x >> "$RAW_LOG"
+printf '\377\376\n{"type":"text"}\n'
+EOF
+chmod +x "$WORK/raw-bin/opencode"
+export RAW_LOG="$WORK/raw.log"
+for value in -1 0 nan inf 1e300 abc; do
+  rm -f "$RAW_LOG"
+  PATH="$WORK/raw-bin:$PATH" run_eval run demo-skill --root "$WORK/sig-tree" --out - "--timeout=$value"
+  check "--timeout $value: sale 2" test "$CODE" -eq 2
+  check "--timeout $value: no ejecuta casos" test ! -e "$RAW_LOG"
+done
+mkdir -p "$WORK/out-dir"; : > "$WORK/out-file"
+for target in "$WORK/out-dir" "$WORK/out-file/sub/r.md"; do
+  rm -f "$RAW_LOG"
+  PATH="$WORK/raw-bin:$PATH" run_eval run demo-skill --root "$WORK/sig-tree" --out "$target"
+  check "--out inválido: sale 2" test "$CODE" -eq 2
+  check "--out inválido: no ejecuta casos" test ! -e "$RAW_LOG"
+  check "--out inválido: sin traza" lacks "$ERR" "Traceback"
+done
+PATH="$WORK/raw-bin:$PATH" run_eval run demo-skill --root "$WORK/sig-tree" --out -
+check "salida no UTF-8: sale 0" test "$CODE" -eq 0
+check "salida no UTF-8: conserva los 5 casos" contains "$OUT" "- Casos: 5"
+unset RAW_LOG
+make_tree "$WORK/hidden"; mkdir -p "$WORK/hidden/evals/.cache"
+run_eval validate --root "$WORK/hidden" --strict
+check "carpeta oculta en evals/: se ignora" test "$CODE" -eq 0
+printf 'must_trigger:\n  - "\377"\n' > "$WORK/hidden/evals/demo-skill/triggers.yaml"
+run_eval validate --root "$WORK/hidden"
+check "triggers.yaml no UTF-8: sale 1" test "$CODE" -eq 1
+check "triggers.yaml no UTF-8: sin traza" lacks "$ERR" "Traceback"
+
 echo "eval_kit_test: $passed passed, $failed failed"
 (( failed == 0 ))

@@ -10,8 +10,11 @@ Uso:
 
 Códigos de salida:
   0  Reporte generado y score >= --min-score (si se especificó).
-  1  El mutation score está por debajo de --min-score.
-  2  Error de argumentos, archivo inexistente o JSON inválido.
+  1  El mutation score está por debajo de --min-score, no hay mutantes evaluables
+     o quedan mutantes Pending (corrida sin terminar) y se pidió --min-score.
+  2  Error de argumentos, archivo inexistente, ilegible, sin codificación UTF-8 o JSON inválido.
+
+Los mutantes Pending cuentan en el score como no detectados: un reporte a medias no llega a 100 %.
 """
 from __future__ import annotations
 
@@ -65,7 +68,7 @@ def load_report(path: Path) -> dict:
         sys.exit(2)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         print(f"Error: JSON inválido en {path}: {exc}", file=sys.stderr)
         sys.exit(2)
     if not isinstance(data, dict) or not isinstance(data.get("files"), dict):
@@ -122,17 +125,22 @@ def main(argv: list[str] | None = None) -> int:
 
     detected = sum(counts[s] for s in DETECTED_STATUSES)
     undetected = sum(counts[s] for s in REPORTABLE_STATUSES)
-    evaluable = detected + undetected
+    pending = counts["Pending"]
+    evaluable = detected + undetected + pending
     score = (detected / evaluable * 100.0) if evaluable > 0 else None
 
     print("# Reporte de mutantes sobrevivientes")
     print()
     if score is not None:
-        print(f"- **Mutation Score**: {score:.1f}% ({detected}/{evaluable} detectados)")
+        # Sin este tope, 9999/10000 se redondearía a 100.0%.
+        shown_score = score if detected == evaluable else min(score, 99.9)
+        print(f"- **Mutation Score**: {shown_score:.1f}% ({detected}/{evaluable} detectados)")
     else:
         print("- **Mutation Score**: N/A (0/0 detectados)")
     status_parts = [f"{k}: {counts[k]}" for k in sorted(counts.keys())]
     print(f"- **Conteo por estado**: {', '.join(status_parts) if status_parts else 'sin mutantes'}")
+    if pending:
+        print(f"- **Reporte incompleto**: {pending} mutante(s) `Pending` sin evaluar; cuentan como no detectados.")
     if args.only:
         print(f"- **Filtro `--only`**: `{args.only}`")
     print()
@@ -165,6 +173,12 @@ def main(argv: list[str] | None = None) -> int:
         if score is None:
             print(
                 f"\nUMBRAL NO CUMPLIDO: 0 mutantes evaluables (mínimo requerido {args.min_score:.1f}%).",
+                file=sys.stderr,
+            )
+            return 1
+        if pending:
+            print(
+                f"\nUMBRAL NO CUMPLIDO: {pending} mutante(s) Pending; termina la corrida antes de evaluar el umbral.",
                 file=sys.stderr,
             )
             return 1

@@ -39,4 +39,6 @@ Desde la raíz de cualquier repositorio TypeScript / Node.js / Expo / Supabase:
 ./.agents/skills/ai-first-security-auditor/scripts/recon_audit.sh .
 ```
 
-Código de salida: `0` si el escaneo terminó (los hallazgos se imprimen igual, no cambian el código) y `2` si el destino no es un directorio legible o algún chequeo no pudo terminar. Un chequeo incompleto se marca con `[!]` y nunca se informa como limpio.
+Código de salida: `0` si el escaneo terminó (los hallazgos se imprimen igual, no cambian el código) y `2` si el destino no es un directorio legible o algún chequeo no pudo terminar. Un chequeo incompleto se marca con `[!]` y nunca se informa como limpio. Lo que ese chequeo encontró antes de fallar también se imprime.
+
+Los hallazgos salen como `archivo:línea:NOMBRE=***` o `archivo:línea:<tipo>`, sin texto del código, para no exponer secretos. La auditoría de dependencias usa `npm audit --json` y necesita `npm` y `node`; si el reporte no es válido, cuenta como chequeo incompleto.

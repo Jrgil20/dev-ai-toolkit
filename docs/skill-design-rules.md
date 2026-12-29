@@ -20,8 +20,8 @@ python3 scripts/skill_lint.py --root fixtures/ --json
 | `--json` | objeto estable con `root`, `strict`, `skills`, `summary` y `ok` |
 
 Códigos de salida: `0` sin ERROR (con `--strict`, sin ERROR y sin WARN), `1` con ERROR
-(con `--strict`, también con WARN) y `2` para uso inválido, root inexistente o `--skill` sin
-coincidencias.
+(con `--strict`, también con WARN) y `2` para uso inválido, root inexistente, un árbol sin
+skills que revisar o `--skill` sin coincidencias.
 
 ## Por qué existen estas reglas
 
@@ -33,9 +33,41 @@ disparadores no se activa cuando hace falta, y uno que no declara sus límites s
 corresponde. Además, un agente que se traba a mitad de un procedimiento necesita instrucciones de
 recuperación explícitas, porque no puede preguntar en ese momento.
 
-Estas cuatro reglas son la parte que se puede comprobar sin modelos, sin red y sin juicio humano.
+R1 a R4 salen de ahí; R5 cubre un fallo propio: comandos que no se podían copiar y ejecutar.
+
+Estas reglas son la parte que se puede comprobar sin modelos, sin red y sin juicio humano.
 El resto de la calidad (precisión de los pasos, utilidad real, evaluación con prompts) se mide con
 `evals/` y revisión humana; ver la sección final.
+
+## Idioma de los skills
+
+Convención del repo; el linter no la comprueba.
+
+| Contenido | Idioma |
+|---|---|
+| Skill existente | El que ya tiene. No se traduce en masa ni se cambia al hacer un arreglo puntual |
+| Skill nuevo o reescritura mayor | Inglés en el cuerpo y en `references/`, con `metadata.lang: "en"` |
+| `description` de un skill en inglés | Inglés, con los términos disparadores **también en español** |
+| Documentación humana (`README.md`, `CHANGELOG.md`, `docs/`) | Español neutro |
+
+Una reescritura mayor rehace el procedimiento o la mayor parte del cuerpo. En ese caso, traduce el
+skill completo: no dejes un cuerpo con los dos idiomas mezclados.
+
+**Por qué los disparadores en español.** La `description` decide la activación, y muchos prompts de
+este repo llegan en español. Una `description` solo en inglés puede no activarse con «audita esto» o
+«despliega la app». Incluye los verbos que usaría el usuario: «auditar», «revisar», «probar»,
+«desplegar».
+
+```yaml
+description: >-
+  Audit a web app for security flaws before release.
+  Use when the user asks to audit or review security ("auditar", "revisar la seguridad").
+metadata:
+  lang: "en"
+```
+
+Incluye frases en español en `must_trigger` de `evals/<skill>/triggers.yaml` para medir que la
+activación se conserva.
 
 ## R1 · Disparadores en la `description`
 
@@ -122,6 +154,25 @@ conocimiento y procedimientos, no servidores.
 MCP, `.mcp.json` del proyecto o un paquete de instalación aparte) y deja en el skill solo la
 instrucción de uso.
 
+## R5 · Comandos con `SKILL_DIR` ejecutables (ERROR)
+
+**Qué detecta.** En `SKILL.md` y `references/**/*.md`: una ruta `"$SKILL_DIR/…` que no cierra la
+comilla justo tras la ruta, un script citado que no existe en el skill y un bloque bash que usa
+`SKILL_DIR` sin definirlo antes en ese mismo bloque.
+
+**Por qué.** Los skills se instalan fuera de este repo, así que las rutas `skills/<nombre>/…` no
+existen en otros proyectos. Y cada comando de un agente suele correr en un shell nuevo: una
+variable definida en otro bloque ya no está.
+
+**Cómo corregirla.**
+
+```bash
+SKILL_DIR="/ruta/a/mi-skill"  # carpeta que contiene este SKILL.md
+bash "$SKILL_DIR/scripts/x.sh" argumento
+```
+
+**Límite de la heurística.** Es un análisis de texto: no sigue otras variables, `cd` ni heredocs.
+
 ## Criterios que no se automatizan
 
 El linter no puede decidir si un skill es *bueno*; solo detecta ausencias estructurales. Estos
@@ -146,7 +197,7 @@ criterios se revisan a mano (o con evals) en cada skill nuevo o modificado:
 ## Relación con las demás herramientas
 
 - `python3 scripts/toolkit.py validate`: spec, fechas, referencias y vencimientos.
-- `python3 scripts/skill_lint.py`: diseño (R1-R4). En CI corre en modo normal; para un skill
+- `python3 scripts/skill_lint.py`: diseño (R1-R5). En CI corre en modo normal; para un skill
   nuevo conviene `--skill <nombre> --strict`.
 - `python3 scripts/eval_kit.py validate --strict`: precisión de disparo y prompts reales.
 - `python3 scripts/skill_usage.py report`: uso real y candidatos a retiro.

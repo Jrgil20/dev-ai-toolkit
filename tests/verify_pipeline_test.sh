@@ -174,5 +174,50 @@ run_pipe --config "$WORK/pipefail.conf"
 check "pipefail: false | tee falla" test "$CODE" -eq 1
 check "pipefail: se marca FAIL" contains "$OUT" "[FAIL]"
 
+# --- SKILLS_DIR: los comandos encuentran los skills vecinos sin rutas fijas
+echo '1 | dir | echo "DIR=$SKILLS_DIR" && false' > "$WORK/dir.conf"
+unset SKILLS_DIR
+run_pipe --config "$WORK/dir.conf"
+check "SKILLS_DIR por defecto: la carpeta de los skills" contains "$OUT" "DIR=$ROOT/skills"
+OUT="$(SKILLS_DIR=/otra bash "$SCRIPT" --config "$WORK/dir.conf" 2>&1)"
+check "SKILLS_DIR se puede cambiar por entorno" contains "$OUT" "DIR=/otra"
+mkdir -p "$WORK/inst"; ln -s "$ROOT/skills/anti-slop-pipeline" "$WORK/inst/anti-slop-pipeline"
+OUT="$(bash "$WORK/inst/anti-slop-pipeline/scripts/verify-pipeline.sh" --config "$WORK/dir.conf" 2>&1)"
+check "skill instalado como enlace: usa la carpeta del enlace" contains "$OUT" "/inst"
+
+# --- Alternativas de mutación de la plantilla, tal como están escritas, con herramientas falsas
+EXAMPLE="$ROOT/skills/anti-slop-pipeline/assets/verify-pipeline.conf.example"
+PROJ="$WORK/proj"; mkdir -p "$PROJ/bin"
+cat > "$PROJ/bin/mutmut" <<'STUB'
+#!/usr/bin/env bash
+# Como mutmut: `run` sale con 0 aunque sobrevivan mutantes; sin datos, export-cicd-stats no escribe nada y sale con 0.
+[[ "$1" == run ]] && exit "${MM_RUN:-0}"
+[[ -n "${MM_KILLED:-}" ]] || exit 0
+mkdir -p mutants
+echo "{\"killed\":$MM_KILLED,\"survived\":$((100-MM_KILLED)),\"total\":100,\"no_tests\":0,\"skipped\":0,\"timeout\":0,\"check_was_interrupted_by_user\":0}" > mutants/mutmut-cicd-stats.json
+STUB
+printf '#!/usr/bin/env bash\necho "gradle $*"\n' > "$PROJ/gradlew"; chmod +x "$PROJ/gradlew" "$PROJ/bin/mutmut"
+# alternativa NOMBRE: activa solo esa línea de la plantilla y la ejecuta en el proyecto
+alternativa() {
+  sed -n "s/^# \(3 | $1 |.*\)/\1/p" "$EXAMPLE" > "$WORK/alt.conf"
+  [[ -s "$WORK/alt.conf" ]] || { OUT="la plantilla no trae $1"; CODE=99; return; }
+  OUT="$(cd "$PROJ" && PATH="$PROJ/bin:$PATH" bash "$SCRIPT" --config "$WORK/alt.conf" 2>&1)"; CODE=$?
+}
+MM_KILLED=90 alternativa mutation-mutmut; check "mutmut con score suficiente: pasa" test "$CODE" -eq 0
+MM_KILLED=50 alternativa mutation-mutmut; check "mutmut con sobrevivientes: falla" test "$CODE" -eq 1
+MM_KILLED=90 alternativa mutation-mutmut; alternativa mutation-mutmut
+check "mutmut sin datos nuevos no reutiliza el score anterior" test "$CODE" -eq 1
+MM_KILLED=90 MM_RUN=1 alternativa mutation-mutmut; check "mutmut run con error: falla" test "$CODE" -eq 1
+alternativa mutation-gradle; check "Gradle sin build: falla" test "$CODE" -eq 1
+echo 'pitest { targetClasses = ["a"] }' > "$PROJ/build.gradle"
+alternativa mutation-gradle; check "Gradle sin mutationThreshold: falla" test "$CODE" -eq 1
+printf 'pitest {\n  // mutationThreshold = 80\n  mutationThreshold = 0\n}\n' > "$PROJ/build.gradle"
+alternativa mutation-gradle; check "Gradle con mutationThreshold comentado o 0: falla" test "$CODE" -eq 1
+printf 'pitest {\n  mutationThreshold = 80\n}\n' > "$PROJ/build.gradle"
+alternativa mutation-gradle; check "Gradle con mutationThreshold: pasa" test "$CODE" -eq 0
+rm "$PROJ/build.gradle"; printf 'pitest {\n    mutationThreshold.set(80)\n}\n' > "$PROJ/build.gradle.kts"
+alternativa mutation-gradle; check "Gradle Kotlin con mutationThreshold.set: pasa" test "$CODE" -eq 0
+check "la plantilla activa una sola línea de mutación" test "$(grep -c '^3 | mutation-' "$EXAMPLE")" -eq 1
+
 echo "verify_pipeline_test: $passed passed, $failed failed"
 (( failed == 0 ))

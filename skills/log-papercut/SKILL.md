@@ -29,25 +29,28 @@ Un **papercut** es una fricción pequeña y reproducible: la herramienta no hace
 2. **Separar hecho de interpretación.** Reúne el comando exacto, el resultado esperado (cita la ayuda o la documentación), el resultado observado y el workaround aplicado.
 3. **Elegir el skill dueño.** `--skill` es el skill o la herramienta afectada, no el proyecto donde ocurrió. Usa su nombre de carpeta (`verification-metrics`, `install-sh`).
 4. **Redactar un título de una frase** en términos observables: «`catch-rate.sh` sale 0 con ledger vacío», no «el script está mal».
-5. **Crear el reporte** con el script:
+5. **Buscar duplicados.** Lee los títulos de `papercuts/<skill>/`. Si ya existe un reporte con la misma causa, agrega una ocurrencia fechada en ese archivo y no crees otro. El formato exacto está en `references/report-format.md`.
+6. **Crear el reporte** con el script (sustituye `/ruta/a/log-papercut` por la ruta real de este skill):
    ```bash
-   bash "$SKILL_DIR/scripts/papercut.sh \
+   SKILL_DIR="/ruta/a/log-papercut"  # carpeta que contiene este SKILL.md
+   bash "$SKILL_DIR/scripts/papercut.sh" \
      --skill verification-metrics \
      --title "catch-rate.sh sale 0 con ledger vacío" \
+     --goal "Calcular la tasa de captura sobre un ledger recién creado" \
      --expected "Sale 2 y explica que el ledger está vacío" \
      --happened "Sale 0 y no imprime nada" \
      --workaround "Revisar el CSV a mano" \
      --fix "Validar que exista al menos una fila" \
      --agent claude-code
    ```
-6. **Verificar el archivo creado.** Revisa la ruta impresa, que el estado sea `open` y que no haya secretos, tokens ni rutas personales.
-7. **Evitar duplicados.** Si ya existe un reporte del mismo skill con la misma causa, agrega una ocurrencia fechada en ese archivo en vez de crear otro. El formato exacto está en `references/report-format.md`.
+   El script sale con 1 e imprime la ruta si el skill ya tiene un reporte sin cerrar (`open` o `triaged`) con el mismo título, sin distinguir mayúsculas, tildes ni puntuación. No detecta la misma causa con otro título: eso lo resuelve el paso 5.
+7. **Verificar el archivo creado.** Revisa la ruta impresa, que el estado sea `open` y que no haya secretos, tokens ni rutas personales.
 8. **Devolver la ruta** al usuario y el siguiente paso: triage según `papercuts/README.md`. No cierres el reporte tú mismo.
 
 ## Recuperación de errores (si algo falla)
 
-- **Exit 2:** falta `--skill`/`--title` o un valor es inválido. Ejecuta `bash "$SKILL_DIR/scripts/papercut.sh --help` y corrige el argumento.
-- **Exit 1 con «ya existe»:** dos reportes con el mismo título en el mismo segundo. Espera un segundo o ajusta el título; nunca borres el archivo existente.
+- **Exit 2:** falta `--skill`/`--title` o un valor es inválido. Ejecuta el script con `--help` y corrige el argumento.
+- **Exit 1 con «ya existe»:** agrega una ocurrencia fechada al reporte que indica el mensaje. Si la causa es otra, ajusta el título o usa `--allow-duplicate`; nunca borres el archivo existente.
 - **Skill inválido:** usa solo minúsculas ASCII, números y guiones; debe ser el skill o la herramienta afectada, no el proyecto donde ocurrió.
 - **Sin permiso de escritura:** repite con `--dir <ruta escribible>` y mueve el archivo al repo después.
 - **No reproduce:** no inventes el «ocurrido». Registra las condiciones y el intento fallido como evidencia.
@@ -70,4 +73,4 @@ Un **papercut** es una fricción pequeña y reproducible: la herramienta no hace
 
 ## Rutas de scripts
 
-En los ejemplos, `SKILL_DIR` es la carpeta donde está instalado este skill (por ejemplo `~/.claude/skills/<nombre>` o `skills/<nombre>` en este repo).
+`SKILL_DIR` es la carpeta que contiene este `SKILL.md` (por ejemplo `~/.claude/skills/log-papercut`, o `skills/log-papercut` en este repo). Defínela en la primera línea de cada comando: cada uno se ejecuta en un shell nuevo.

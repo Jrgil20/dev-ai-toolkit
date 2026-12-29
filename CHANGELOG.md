@@ -2,6 +2,44 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-29 — Convención de idioma de los skills
+
+### Agregado
+- `AGENTS.md` y `docs/skill-design-rules.md`: convención de idioma. Los skills existentes no se traducen en masa; los nuevos y las reescrituras mayores van en inglés (`metadata.lang: "en"`) y conservan los términos disparadores en español en la `description`; la documentación humana sigue en español neutro.
+
+## 2026-12-28 — Correcciones de la auditoría de ronda 2 (Claude Opus 5.6)
+
+### Agregado
+- `scripts/skill_lint.py`: regla R5 (ERROR) para comandos con `SKILL_DIR`: comilla cerrada tras la ruta, script existente y variable definida en cada bloque bash.
+- `catalog/agents.yaml`: fechas y hash de cada subagente, escritos por `toolkit.py catalog`; `catalog --keep-agent-dates` para cambios solo de formato.
+- `skills/anti-slop-pipeline/scripts/mutmut-gate.py` y alternativas de mutación para mutmut y Gradle en la plantilla; `verify-pipeline.sh` exporta `SKILLS_DIR`.
+- `skills/log-papercut/scripts/papercut.sh`: `--goal`, aviso de duplicados abiertos y `--allow-duplicate`.
+- Suites nuevas: `adb_phone`, `cdp`, `perf_listener`, `ci_config`, `clean_architecture_patterns`, `mutmut_gate` y `skill_commands`. Las existentes cubren ahora arreglos que se podían deshacer sin que fallara nada.
+
+### Cambiado
+- `scripts/toolkit.py`: las fechas de los agentes ya no salen del historial git, así que `catalog --check` no cambia por el día del commit, `[skip-date]`, un squash o un rebase. `--check` compara también el encabezado y valida su fecha.
+- `scripts/toolkit.py`: `catalog` y `catalog --check` fallan si un submódulo no está inicializado o no está en el commit fijado (antes se borraban sus filas con código 0).
+- `skills/adb-device-testing`: `cdp.mjs close` exige `--match` o `--all`; `adb-phone.sh down` deshace solo lo que creó el script, por teléfono.
+- `skills/qlora-fine-tuning-guardrails/assets/audit_dataset.py`: mide sobre el total de respuestas y limita las vacías, `null` o de solo puntuación (`--max-empty-pct`, 5 %); admite `messages`.
+- `skills/opencode/scripts/opencode-run.sh`: `--gate` usa `pipefail`, rechaza un comando vacío y no se combina con ninguna forma de `-w`.
+- `skills/mutation-testing/scripts/survivors-report.py`: los mutantes `Pending` cuentan como no detectados y hacen fallar `--min-score`.
+- `standalone/ai-first-security-auditor/scripts/recon_audit.sh`: los hallazgos muestran solo `archivo:línea:NOMBRE=***`; la auditoría de dependencias necesita `node` además de `npm`.
+- CI: permisos de escritura solo en el informe mensual, que ya no depende de los tests; acciones fijadas por SHA (Dependabot las actualiza); mensaje de ayuda si falla `catalog --check`. `verify-pipeline.conf` corre los mismos controles que CI y todas las suites.
+
+### Corregido
+- Seis skills: 13 comandos `"$SKILL_DIR/…` tenían la comilla sin cerrar y no se podían ejecutar; quedaban además rutas `skills/…` que no existen en otros proyectos.
+- `tests/toolkit_test.sh`: usa un kit de prueba con fechas relativas; ya no falla al editar un skill después del 2026-12-29.
+- `install.sh`: la detección de stacks no ejecuta módulos Python del proyecto (`json.py`…), tampoco con `--dry-run`; `--stack` en blanco sale con 2 en vez de instalarlo todo; lee solo dependencias declaradas (CRLF, BOM, extras, Poetry, grupos); tolera `CDPATH` y clones usados por un enlace.
+- `scripts/eval_kit.py run`: Ctrl-C, SIGTERM, SIGHUP y el timeout terminan la CLI y su grupo de procesos; valida `--timeout` y `--out` antes de ejecutar.
+- `scripts/toolkit.py`: YAML válido con tipos inesperados se reporta como error, sin traza. `skill_lint.py`: una raíz sin skills sale con 2.
+- `recon_audit.sh`: un fallo de `npm audit` o un archivo ilegible deja el escaneo incompleto (código 2) sin ocultar lo encontrado; no quedan temporales.
+- `mutation-scope.sh`: con cargo-mutants, `--run` incluye archivos sin `git add` sin tocar el índice; los comandos impresos escapan los nombres.
+- `oracle-lock.sh`: la cabecera se exige en la primera línea. `papercut.sh`: el nombre no depende de la configuración regional.
+- `skills/clean-architecture/references/dependency-rules.md`: detecta de nuevo `from infrastructure…` y `from "../infrastructure/x"`; un `grep` fallido o 0 archivos no cuenta como limpio.
+- `skills/anti-slop-pipeline/SKILL.md`: los pasos 3 a 6 vuelven a su sitio.
+- `skills/adb-device-testing`: `cdp.mjs` termina con error si la conexión se corta o no responde; `down` conserva lo pendiente si falla; la URL de `open` se escapa para el shell del teléfono.
+- `skills/secure-ssh-tunnels`: sin `fuser -k`. `skills/inference-security-hardening`: escapa `user_query` y no presenta las etiquetas como aislamiento.
+
 ## 2026-12-28 — Auditoría integral (Claude Opus 5.6) y correcciones
 
 ### Agregado

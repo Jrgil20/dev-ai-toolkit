@@ -15,7 +15,8 @@
 # Códigos de salida:
 #   0  Comando generado (o ejecutado con éxito), o no hay archivos de producción cambiados.
 #   1  Falló la ejecución con --run.
-#   2  Error de uso, falta git o no existe la referencia base.
+#   2  Error de uso, falta git, no existe la referencia base, --run no puede acotar la herramienta
+#      (mutmut, Gradle) o no se pudo generar el diff para cargo-mutants.
 #   3  No se detectó ninguna herramienta de mutation testing configurada.
 set -euo pipefail
 
@@ -170,16 +171,20 @@ matches_ext() {
 }
 
 MERGE_BASE="$(git merge-base "$BASE" HEAD 2>/dev/null || printf '%s' "$BASE")"
-mapfile -t RAW_FILES < <(
-  {
-    git -c core.quotePath=false diff --relative --name-only --diff-filter=AMR "$MERGE_BASE" || true
-    git -c core.quotePath=false ls-files --others --exclude-standard
-  } | awk 'NF && !seen[$0]++'
-)
+# Con -z, git no entrecomilla los nombres con ñ, espacios o comillas.
+RAW_FILES=()
+NEW_FILES=()
+while IFS= read -r -d '' f; do
+  RAW_FILES+=("$f")
+done < <(git diff --relative --name-only -z --diff-filter=AMR "$MERGE_BASE" || true)
+TRACKED_COUNT=${#RAW_FILES[@]}
+while IFS= read -r -d '' f; do
+  RAW_FILES+=("$f")
+done < <(git ls-files --others --exclude-standard -z)
 
 FILES=()
-for f in "${RAW_FILES[@]}"; do
-  [[ -n "$f" ]] || continue
+for i in "${!RAW_FILES[@]}"; do
+  f="${RAW_FILES[$i]}"
   matches_ext "$f" || continue
   is_test_file "$f" && continue
   if [[ -n "$INCLUDE" ]]; then
@@ -188,6 +193,7 @@ for f in "${RAW_FILES[@]}"; do
     fi
   fi
   FILES+=("$f")
+  if (( i >= TRACKED_COUNT )); then NEW_FILES+=("$f"); fi
 done
 
 if (( ${#FILES[@]} == 0 )); then
@@ -196,6 +202,57 @@ if (( ${#FILES[@]} == 0 )); then
   echo "No hay archivos de producción cambiados que coincidan con el filtro."
   exit 0
 fi
+
+# Escribe un argumento de forma segura para copiar y pegar el comando impreso.
+shell_quote() {
+  local quote="'"
+  if [[ "$1" =~ ^[A-Za-z0-9_./,@%+=:-]+$ ]]; then
+    printf '"%s"' "$1"
+  else
+    printf "'%s'" "${1//$quote/$quote\\$quote$quote}"
+  fi
+}
+
+# cargo-mutants compara las rutas del diff con la raíz del workspace de Cargo.
+cargo_root() {
+  local top dir found=""
+  top="$(git rev-parse --show-toplevel)"
+  dir="$(pwd -P)"
+  while :; do
+    if [[ -f "$dir/Cargo.toml" ]]; then
+      [[ -n "$found" ]] || found="$dir"
+      if grep -Eq '^[[:space:]]*\[workspace[].]' "$dir/Cargo.toml"; then found="$dir"; break; fi
+    fi
+    [[ "$dir" != "$top" && "$dir" != "/" ]] || break
+    dir="$(dirname "$dir")"
+  done
+  printf '%s' "${found:-$(pwd -P)}"
+}
+
+# Escribe en $1/scope.diff el cambio de FILES relativo a $2, incluidos los que no tienen git add.
+# Usa una copia del índice y un almacén de objetos temporal: no modifica nada en el .git del usuario.
+write_cargo_diff() {
+  local tmp="$1" root="$2" index objects f here
+  local -a paths=() new_paths=()
+  here="$(pwd -P)"
+  index="$(git rev-parse --git-path index)" || return 1
+  objects="$(cd "$(git rev-parse --git-path objects)" && pwd -P)" || return 1
+  if [[ -f "$index" ]]; then cp "$index" "$tmp/index" || return 1; fi
+  mkdir "$tmp/objects" || return 1
+  for f in "${FILES[@]}"; do paths+=("$here/$f"); done
+  for f in ${NEW_FILES[@]+"${NEW_FILES[@]}"}; do new_paths+=("$here/$f"); done
+  (
+    export GIT_INDEX_FILE="$tmp/index" GIT_OBJECT_DIRECTORY="$tmp/objects"
+    export GIT_ALTERNATE_OBJECT_DIRECTORIES="$objects${GIT_ALTERNATE_OBJECT_DIRECTORIES:+:$GIT_ALTERNATE_OBJECT_DIRECTORIES}"
+    cd "$root" || exit 1
+    if (( ${#new_paths[@]} )); then
+      git --literal-pathspecs add --intent-to-add -- "${new_paths[@]}" || exit 1
+    fi
+    git --literal-pathspecs -c core.quotePath=false diff --relative --no-color --no-ext-diff --no-textconv --text \
+      --src-prefix=a/ --dst-prefix=b/ "$MERGE_BASE" -- "${paths[@]}"
+  ) > "$tmp/scope.diff" || return 1
+  [[ -s "$tmp/scope.diff" ]]
+}
 
 js_runner_prefix() {
   if [[ -f pnpm-lock.yaml ]]; then
@@ -228,7 +285,7 @@ case "$TOOL" in
   stryker)
     PREFIX="$(js_runner_prefix)"
     MUTATE_LIST="$(IFS=,; echo "${FILES[*]}")"
-    CMD="$PREFIX stryker run --incremental --mutate \"$MUTATE_LIST\""
+    CMD="$PREFIX stryker run --incremental --mutate $(shell_quote "$MUTATE_LIST")"
     echo "Reporte esperado: reports/mutation/mutation.json (habilitar reporter 'json' en stryker.config)"
     echo "Comando:"
     echo "  $CMD"
@@ -244,7 +301,8 @@ case "$TOOL" in
       if [[ -n "$PY_PATHS" ]]; then
         PY_PATHS+=", "
       fi
-      PY_PATHS+="\"$f\""
+      toml="${f//\\/\\\\}"
+      PY_PATHS+="\"${toml//\"/\\\"}\""
     done
     echo "Reporte esperado: salida de 'mutmut results' y 'mutmut show <id>'"
     echo "Configuración sugerida en pyproject.toml (mutmut v3 acota desde configuración):"
@@ -265,7 +323,7 @@ case "$TOOL" in
     done
     FQCN_CSV="$(IFS=,; echo "${FQCNS[*]}")"
     if [[ -f pom.xml ]]; then
-      CMD="mvn test-compile org.pitest:pitest-maven:mutationCoverage -DtargetClasses=\"$FQCN_CSV\""
+      CMD="mvn test-compile org.pitest:pitest-maven:mutationCoverage -DtargetClasses=$(shell_quote "$FQCN_CSV")"
       echo "Reporte esperado: target/pit-reports/"
       echo "Comando:"
       echo "  $CMD"
@@ -288,15 +346,31 @@ case "$TOOL" in
     ;;
 
   cargo-mutants)
-    DIFF_FILE="$(mktemp "${TMPDIR:-/tmp}/cargo-mutants-diff.XXXXXX.patch")"
-    trap 'rm -f "$DIFF_FILE"' EXIT
-    git -c core.quotePath=false diff "$MERGE_BASE" -- "${FILES[@]}" > "$DIFF_FILE"
+    QUOTED=""
+    ROOT_DIR="$(cargo_root)"
+    HERE="$(pwd -P)"
+    GIT_CMD="git"
+    if [[ "$ROOT_DIR" != "$HERE" ]]; then GIT_CMD="git -C $(shell_quote "$ROOT_DIR")"; fi
+    for f in "${FILES[@]}"; do
+      f="$HERE/$f"
+      QUOTED+=" $(shell_quote "${f#"$ROOT_DIR"/}")"
+    done
     echo "Reporte esperado: mutants.out/"
     echo "Comando:"
     echo "  cargo mutants --in-diff <archivo-diff>"
-    echo "  (ejemplo: cargo mutants --in-diff <(git diff $MERGE_BASE -- ${FILES[*]}))"
+    echo "  (ejemplo: cargo mutants --in-diff <($GIT_CMD diff --relative $MERGE_BASE --$QUOTED))"
+    if (( ${#NEW_FILES[@]} > 0 )); then
+      echo "  Aviso: hay ${#NEW_FILES[@]} archivo(s) sin 'git add'; el ejemplo no los incluye. --run sí los incluye."
+    fi
     if (( DO_RUN )); then
-      cargo mutants --in-diff "$DIFF_FILE"
+      DIFF_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cargo-mutants-diff.XXXXXX")"
+      DIFF_DIR="$(cd "$DIFF_DIR" && pwd -P)"
+      trap 'rm -rf "$DIFF_DIR"' EXIT
+      if ! write_cargo_diff "$DIFF_DIR" "$ROOT_DIR"; then
+        echo "Error: no se pudo generar el diff para cargo-mutants; no se ejecutó ninguna mutación." >&2
+        exit 2
+      fi
+      cargo mutants --in-diff "$DIFF_DIR/scope.diff"
     fi
     ;;
 esac

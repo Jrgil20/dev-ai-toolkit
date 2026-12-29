@@ -43,7 +43,7 @@ No renombres ni muevas el archivo a mano: el nombre es la clave de orden cronol�
 <acción concreta para el dueño del skill o herramienta, o (no informado)>
 ```
 
-Los campos `Fecha`, `Skill` y `Estado` los escribe el script. `Estado` nace como `open`; los demás estados del ciclo de vida están en `papercuts/README.md`.
+`Objetivo` sale de `--goal`; sin esa opción, repite el título. Los campos `Fecha`, `Skill` y `Estado` los escribe el script. `Estado` nace como `open`; los demás estados del ciclo de vida están en `papercuts/README.md`.
 
 ## Ejemplo completo
 

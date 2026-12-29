@@ -10,12 +10,14 @@
 #   --title TEXTO        Hecho observable que se intentaba lograr (una frase).
 #
 # Opcionales:
+#   --goal TEXTO         Qué se intentaba lograr; sin esta opción, Objetivo repite el título.
 #   --expected TEXTO     Comportamiento esperado según la ayuda o documentación.
 #   --happened TEXTO     Comportamiento observado (comando y salida relevante).
 #   --workaround TEXTO   Alternativa aplicada para seguir trabajando.
 #   --fix TEXTO          Fix propuesto para el dueño del skill o herramienta.
 #   --agent NOMBRE       Agente o persona que registra el papercut.
 #   --dir DIR            Raíz donde crear papercuts/ (por defecto, la raíz del repo).
+#   --allow-duplicate    Crea el reporte aunque ya haya uno en estado open o triaged con el mismo título.
 #   PAPERCUTS_ROOT       Variable de entorno: raíz alternativa; --dir tiene precedencia.
 #   -h, --help           Muestra esta ayuda.
 #
@@ -24,7 +26,8 @@
 #
 # Códigos de salida:
 #   0  Reporte creado.
-#   1  Ya existe un archivo con ese nombre (nunca se sobrescribe).
+#   1  Ya existe un reporte open o triaged del mismo skill con el mismo título (imprime su ruta),
+#      o un archivo con ese nombre (nunca se sobrescribe).
 #   2  Uso inválido, --skill/--title ausentes o valores inválidos.
 set -euo pipefail
 
@@ -47,28 +50,51 @@ field_or_placeholder() {
 
 # Convierte un título en slug ASCII en minúsculas:
 # translitera acentos, reemplaza cualquier otro carácter por "-",
-# colapsa guiones repetidos y recorta los de los extremos.
+# colapsa guiones repetidos y recorta los de los extremos. No depende del locale.
 slugify() {
   local s
   s="$(printf '%s' "$1" \
-    | sed -e 's/[ÁÀÂÄÃÅáàâäãå]/a/g' \
-          -e 's/[ÉÈÊËéèêë]/e/g' \
-          -e 's/[ÍÌÎÏíìîï]/i/g' \
-          -e 's/[ÓÒÔÖÕóòôöõ]/o/g' \
-          -e 's/[ÚÙÛÜúùûü]/u/g' \
-          -e 's/[Ññ]/n/g' \
-          -e 's/[Çç]/c/g' \
+    | LC_ALL=C sed -E \
+          -e 's/Á|À|Â|Ä|Ã|Å|á|à|â|ä|ã|å/a/g' \
+          -e 's/É|È|Ê|Ë|é|è|ê|ë/e/g' \
+          -e 's/Í|Ì|Î|Ï|í|ì|î|ï/i/g' \
+          -e 's/Ó|Ò|Ô|Ö|Õ|ó|ò|ô|ö|õ/o/g' \
+          -e 's/Ú|Ù|Û|Ü|ú|ù|û|ü/u/g' \
+          -e 's/Ñ|ñ/n/g' \
+          -e 's/Ç|ç/c/g' \
     | LC_ALL=C tr 'A-Z' 'a-z' \
     | LC_ALL=C tr -c 'a-z0-9' '-' \
     | LC_ALL=C tr -s '-' \
-    | sed -e 's/^-//' -e 's/-$//')"
-  s="${s:0:60}"
-  s="${s%-}"
+    | LC_ALL=C sed -e 's/^-//' -e 's/-$//')"
   printf '%s' "$s"
+}
+
+# Imprime el primer reporte sin cerrar del skill cuyo título normalizado es igual a $2.
+find_duplicate() {
+  local dir="$1" full_slug="$2" file line title state
+  for file in "$dir"/*.md; do
+    [[ -f "$file" && -r "$file" ]] || continue
+    title=""; state=""
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      case "$line" in
+        '# Papercut: '*) [[ -n "$title" ]] || title="${line#\# Papercut: }" ;;
+        '- **Estado**: '*) state="${line#*: }"; break ;;
+        '## '*) break ;;
+      esac
+    done < "$file"
+    case "$state" in fixed*|wontfix*|duplicate*) continue ;; esac
+    if [[ -n "$title" && "$(slugify "$title")" == "$full_slug" ]]; then
+      printf '%s' "$file"
+      return 0
+    fi
+  done
+  return 1
 }
 
 SKILL=""
 TITLE=""
+GOAL=""
+ALLOW_DUPLICATE=0
 EXPECTED=""
 HAPPENED=""
 WORKAROUND=""
@@ -84,6 +110,11 @@ while (( $# )); do
     --title)
       [[ $# -ge 2 ]] || die "--title requiere un valor."
       TITLE="$2"; shift ;;
+    --goal)
+      [[ $# -ge 2 ]] || die "--goal requiere un valor."
+      GOAL="$2"; shift ;;
+    --allow-duplicate)
+      ALLOW_DUPLICATE=1 ;;
     --expected)
       [[ $# -ge 2 ]] || die "--expected requiere un valor."
       EXPECTED="$2"; shift ;;
@@ -130,13 +161,20 @@ if [[ -e "$ROOT_DIR" && ! -d "$ROOT_DIR" ]]; then
   die "--dir '$ROOT_DIR' existe y no es un directorio."
 fi
 
-SLUG="$(slugify "$TITLE")"
+FULL_SLUG="$(slugify "$TITLE")"
+SLUG="${FULL_SLUG:0:60}"
+SLUG="${SLUG%-}"
 [[ -n "$SLUG" ]] || die "--title no produce un slug ASCII utilizable; agrega texto o números."
 
 STAMP="$(date '+%Y-%m-%d-%H%M%S')"
 FECHA="$(date '+%Y-%m-%d %H:%M:%S')"
 OUT_DIR="$ROOT_DIR/papercuts/$SKILL"
 DEST="$OUT_DIR/$STAMP-$SLUG.md"
+
+if (( ! ALLOW_DUPLICATE )) && DUPLICATE="$(find_duplicate "$OUT_DIR" "$FULL_SLUG")"; then
+  echo "Error: ya existe un reporte sin cerrar con ese título: '$DUPLICATE'. Agrega ahí una ocurrencia fechada; si la causa es otra, cambia el título o usa --allow-duplicate." >&2
+  exit 1
+fi
 
 mkdir -p -- "$OUT_DIR"
 
@@ -153,7 +191,7 @@ TITLE_ONE_LINE="${TITLE//$'\n'/ }"
   printf -- '- **Skill**: %s\n' "$SKILL"
   printf -- '- **Agente**: %s\n' "$(field_or_placeholder "$AGENT")"
   printf -- '- **Estado**: open\n\n'
-  printf '## Objetivo\n\n%s\n\n' "$TITLE"
+  printf '## Objetivo\n\n%s\n\n' "${GOAL:-$TITLE}"
   printf '## Esperado\n\n%s\n\n' "$(field_or_placeholder "$EXPECTED")"
   printf '## Ocurrido\n\n%s\n\n' "$(field_or_placeholder "$HAPPENED")"
   printf '## Workaround\n\n%s\n\n' "$(field_or_placeholder "$WORKAROUND")"

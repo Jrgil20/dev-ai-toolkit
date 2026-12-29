@@ -161,5 +161,49 @@ check "mínimo: estado open" contains "$MIN_CONTENT" "- **Estado**: open"
 check "mínimo: workaround no informado" contains "$MIN_CONTENT" "## Workaround"
 check "mínimo: conserva todas las secciones" contains "$MIN_CONTENT" "## Fix propuesto"
 
+# --- 7. --goal separa el objetivo del título
+run_cmd --skill toolkit --title "El flag falla" --goal "Validar el catálogo" --dir "$WORK/repo-g"
+check "--goal: sale 0" test "$CODE" -eq 0
+GOAL_CONTENT="$(cat "$WORK"/repo-g/papercuts/toolkit/*-el-flag-falla.md 2>/dev/null)"
+check "--goal: se escribe en Objetivo" contains "$GOAL_CONTENT" $'## Objetivo\n\nValidar el catálogo\n'
+check "--goal: el título no cambia" contains "$GOAL_CONTENT" "# Papercut: El flag falla"
+run_cmd --skill toolkit --title "Sin valor" --dir "$WORK/repo-g" --goal
+check "--goal sin valor: sale 2" test "$CODE" -eq 2
+check "--help: documenta --goal" contains "$(bash "$SCRIPT" --help)" "--goal"
+
+# --- 8. Duplicado: se detecta antes de crear, sin depender del segundo
+DUP="$WORK/repo-h/papercuts/toolkit"
+mkdir -p "$DUP"
+OLD_REPORT="$DUP/2026-01-01-000000-el-comando-falla-con-tildes-aqui.md"
+printf '# Papercut: El comando falla con tildes aquí\n\n- **Fecha**: 2026-01-01 00:00:00\n- **Estado**: open\n' > "$OLD_REPORT"
+run_cmd --skill toolkit --title "El comando falla con tildes aquí" --dir "$WORK/repo-h"
+check "duplicado: sale 1" test "$CODE" -eq 1
+check "duplicado: imprime la ruta existente" contains "$ERR" "$OLD_REPORT"
+check "duplicado: no crea archivo" test "$(file_count "$DUP")" -eq 1
+run_cmd --skill toolkit --title "EL COMANDO falla, con tildes aqui!" --dir "$WORK/repo-h"
+check "duplicado: ignora mayúsculas, tildes y puntuación" test "$CODE" -eq 1
+run_cmd --skill otro --title "El comando falla con tildes aquí" --dir "$WORK/repo-h"
+check "duplicado: otro skill no cuenta" test "$CODE" -eq 0
+run_cmd --skill toolkit --title "El comando falla con tildes" --dir "$WORK/repo-h"
+check "duplicado: un título más corto no cuenta" test "$CODE" -eq 0
+run_cmd --skill toolkit --title "El comando falla con tildes aquí" --allow-duplicate --dir "$WORK/repo-h"
+check "--allow-duplicate: crea el reporte" test "$CODE" -eq 0
+for state in fixed wontfix duplicate; do
+  mkdir -p "$WORK/repo-$state/papercuts/toolkit"
+  sed "s/: open/: $state/" "$OLD_REPORT" > "$WORK/repo-$state/papercuts/toolkit/2026-01-01-000000-viejo.md"
+  run_cmd --skill toolkit --title "El comando falla con tildes aquí" --dir "$WORK/repo-$state"
+  check "reporte $state: la recurrencia se puede registrar" test "$CODE" -eq 0
+done
+LONG="Un título muy largo que supera los sesenta caracteres del nombre de archivo"
+run_cmd --skill toolkit --title "$LONG dos" --dir "$WORK/repo-j"
+run_cmd_fixed_date --skill toolkit --title "$LONG tres" --dir "$WORK/repo-j"
+check "títulos largos distintos: no se confunden" test "$CODE" -eq 0
+
+# --- 9. El slug no depende del locale
+for loc in C POSIX; do
+  LC_ALL=$loc run_cmd --skill toolkit --title "SECCIÓN inválida: Ñandú, çà y Über" --dir "$WORK/repo-loc-$loc"
+  check "slug con LC_ALL=$loc: translitera" test "$(basename "$WORK/repo-loc-$loc"/papercuts/toolkit/*.md | cut -c19-)" = "seccion-invalida-nandu-ca-y-uber.md"
+done
+
 echo "papercut_test: $passed passed, $failed failed"
 (( failed == 0 ))

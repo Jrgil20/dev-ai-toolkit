@@ -2,6 +2,8 @@
 # Run `opencode run` for delegated, non-interactive work with tiered model routing,
 # recursion guards, worktree-safe --auto enforcement, optional server reuse, and deterministic gates.
 # Usage: opencode-run.sh [--tier fast|mid|heavy|heavy-alt|free] [--dir <path>] [--gate <cmd>] [--no-archive] [opencode run args...]
+# The gate runs with pipefail: a pipeline fails when any of its commands fails.
+# --gate is rejected (64) with -w/--worktree in any spelling, including -w=slug, -wslug and -cw.
 # Env:
 #   OPENCODE_HARD_TIMEOUT        Hard timeout in seconds (default: 600, integer 11..86400)
 #   OPENCODE_SERVER              Optional running `opencode serve` URL to skip cold-start
@@ -39,6 +41,8 @@ tier=""
 tier_set=0
 workdir=""
 gate_cmd=""
+gate_set=0
+maybe_worktree=0
 no_archive=0
 has_model=0
 has_session=0
@@ -47,6 +51,29 @@ has_auto=0
 has_worktree=0
 has_server_flag=0
 pass_args=()
+
+# read_short_group <token>: reads a short-option token that is not a plain -c, -m, -s or -w,
+# such as -w=slug, -wslug or -cw. It sets has_model/has_session, and maybe_worktree when the token
+# could mean -w. maybe_worktree only blocks --gate; it never counts as isolation for --auto.
+# Returns 0 when the group ends in -m or -s, so the next argument is that option's value.
+read_short_group() {
+  local rest="${1#-}" letter known=1
+  while [[ "$rest" == [a-zA-Z]* ]]; do
+    letter="${rest:0:1}"; rest="${rest:1}"
+    case "$letter" in
+      w) maybe_worktree=1; return 1 ;;
+      c) if (( known )); then has_session=1; fi ;;
+      m|s|f)
+        if (( known )) && [[ "$letter" == m ]]; then has_model=1; fi
+        if (( known )) && [[ "$letter" == s ]]; then has_session=1; fi
+        # The rest is this option's value, unless it is only option letters (-sw may be -s -w).
+        if [[ "$rest" =~ ^[cmsf]*w[cmsfw]*$ ]]; then maybe_worktree=1; fi
+        [[ -z "$rest" && "$letter" != f ]]; return ;;
+      *) known=0 ;;
+    esac
+  done
+  return 1
+}
 
 while (( $# )); do
   case "$1" in
@@ -62,9 +89,9 @@ while (( $# )); do
       workdir="${1#--dir=}"; shift ;;
     --gate)
       (( $# >= 2 )) || die "--gate requires a shell command string." 64
-      gate_cmd="$2"; shift 2 ;;
+      gate_cmd="$2"; gate_set=1; shift 2 ;;
     --gate=*)
-      gate_cmd="${1#--gate=}"; shift ;;
+      gate_cmd="${1#--gate=}"; gate_set=1; shift ;;
     --no-archive)
       no_archive=1; shift ;;
     -m|--model)
@@ -107,6 +134,12 @@ while (( $# )); do
         esac
       done
       pass_args+=("--" "$@"); break ;;
+    -[a-zA-Z]?*)
+      if read_short_group "$1" && (( $# >= 2 )); then
+        pass_args+=("$1" "$2"); shift 2
+      else
+        pass_args+=("$1"); shift
+      fi ;;
     *)
       pass_args+=("$1"); shift ;;
   esac
@@ -122,6 +155,14 @@ fi
 
 if (( has_auto && ! has_worktree )) && [[ "${OPENCODE_ALLOW_AUTO_IN_PLACE:-0}" != "1" ]]; then
   die "--auto requires worktree isolation (-w/--worktree) to protect the main checkout. Add -w <slug> or set OPENCODE_ALLOW_AUTO_IN_PLACE=1." 64
+fi
+
+if (( gate_set )) && [[ -z "${gate_cmd//[[:space:]]/}" ]]; then
+  die "--gate cannot be empty: nothing would be verified." 64
+fi
+
+if (( gate_set && ! has_worktree && maybe_worktree )); then
+  die "--gate cannot be combined with -w/--worktree, and one short option group may contain -w. Write -w separately and drop --gate, or pass a value that starts with a dash as --option=value (a prompt goes after --)." 64
 fi
 
 if (( has_worktree )) && [[ -n "$gate_cmd" ]]; then
@@ -178,10 +219,10 @@ case "$rc" in
     if [[ -n "$gate_cmd" ]]; then
       gate_out="$(mktemp)"
       if [[ -n "$workdir" ]]; then
-        (cd "$workdir" && bash -c "$gate_cmd") >"$gate_out" 2>&1
+        (cd "$workdir" && bash -o pipefail -c "$gate_cmd") >"$gate_out" 2>&1
         gate_rc=$?
       else
-        bash -c "$gate_cmd" >"$gate_out" 2>&1
+        bash -o pipefail -c "$gate_cmd" >"$gate_out" 2>&1
         gate_rc=$?
       fi
       if (( gate_rc == 0 )); then

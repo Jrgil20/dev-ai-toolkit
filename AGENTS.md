@@ -6,7 +6,8 @@ Estructura y filosofía: `README.md`. Política de fechas y mantenimiento: `docs
 
 ## Reglas
 
-- `CATALOG.md` es generado: nunca editarlo a mano. Regenerar con `python3 scripts/toolkit.py catalog`.
+- `CATALOG.md` y `catalog/agents.yaml` son generados: nunca editarlos a mano. Regenerar con
+  `python3 scripts/toolkit.py catalog` (también tras editar un agente o mover un submódulo).
 - Skills propios (`skills/`, `standalone/`): el frontmatter lleva el bloque `metadata`
   (`added`, `updated`, `review-by`, `volatility`, `status`, `lang`, `origin`).
   Al cambiar contenido: `updated` = hoy y `review-by` según `volatility`
@@ -24,7 +25,10 @@ Estructura y filosofía: `README.md`. Política de fechas y mantenimiento: `docs
   `external/` son submódulos: no editar en el lugar.
 - Cada script de un skill tiene su test en `tests/<nombre>_test.sh`: bash, sin red ni dependencias.
 - Todo cambio lleva entrada en `CHANGELOG.md` (Keep a Changelog, fechas `YYYY-MM-DD`, en español).
-- Documentación en español neutro; un skill puede estar en inglés si su `metadata.lang` lo declara.
+- Idioma: la documentación humana (`README.md`, `CHANGELOG.md`, `docs/`) va en español neutro. Los
+  skills existentes se quedan como están: no se traducen en masa. Los skills nuevos y las reescrituras
+  mayores van en inglés (cuerpo y `references/`, con `metadata.lang: "en"`), pero su `description`
+  conserva los términos disparadores en español. Detalle: `docs/skill-design-rules.md`, «Idioma de los skills».
 - Commits en Conventional Commits; ramas `feat/…`, `fix/…`, `docs/…` con PR a `main`.
 - Sin secretos, credenciales ni rutas personales en el repo.
 
@@ -41,6 +45,7 @@ nada derivado de una suposición.
 python3 scripts/toolkit.py validate   # 0 errores
 python3 scripts/skill_lint.py         # 0 errores
 python3 scripts/eval_kit.py validate --strict
+python3 scripts/toolkit.py catalog --check
 bash -n install.sh
 fail=0; for t in tests/*_test.sh; do bash "$t" || { echo "FALLA: $t"; fail=1; }; done; [ "$fail" -eq 0 ]
 ```

@@ -11,13 +11,13 @@
 #   adb-phone.sh await FILE ANTES [SEG]    # espera a que FILE tenga más de ANTES líneas y muestra la última
 #   adb-phone.sh shot captura.png          # captura de pantalla
 #   adb-phone.sh stop [paquete]            # cierra la app
-#   adb-phone.sh down                      # quita túneles, restaura la pantalla, cierra Chrome
+#   adb-phone.sh down                      # deshace solo lo que hicieron up, cdp y open; si algo falla, sale 1 y lo recuerda
 #
 # Varios dispositivos: exporta ANDROID_SERIAL=<serial>. Solo toca el dispositivo indicado y solo estos ajustes:
-# stay_on_while_plugged_in (se guarda y se restaura en `down`) y los túneles reverse/forward.
+# stay_on_while_plugged_in (se guarda y se restaura en `down`) y los túneles reverse/forward que crea él mismo.
+# Un túnel que ya existía se reutiliza sin apropiárselo; si el puerto apunta a otro destino, se detiene.
 set -euo pipefail
 
-STATE="${TMPDIR:-/tmp}/adb-device-testing.state"
 PKG_DEFAULT="com.android.chrome"
 
 die() { echo "adb-phone: $*" >&2; exit 1; }
@@ -34,6 +34,47 @@ find_adb() {
 ADB="$(find_adb)" || die "no encuentro adb (PATH, ANDROID_HOME, ~/Android/Sdk). Instala platform-tools."
 adb() { "$ADB" "$@"; }
 sh_() { adb shell "$@" | tr -d '\r'; }
+
+# --- Estado: un archivo por teléfono con lo que hay que deshacer, una línea `clave=valor` por elemento.
+STATE=""
+need_state() {
+  [[ -n "$STATE" ]] && return 0
+  local serial="${ANDROID_SERIAL:-}"
+  [[ -n "$serial" ]] || serial="$(adb get-serialno | tr -d '\r')" || die "no pude leer el serial del teléfono."
+  [[ -n "$serial" && "$serial" != "unknown" ]] || die "no pude leer el serial del teléfono."
+  STATE="${TMPDIR:-/tmp}/adb-device-testing.${serial//[^A-Za-z0-9._-]/_}.state"
+}
+remember() { grep -qxF -- "$1" "$STATE" 2>/dev/null || printf '%s\n' "$1" >> "$STATE" || die "no pude escribir $STATE."; }
+
+forget() {
+  local rest; rest="$(grep -vxF -- "$1" "$STATE" || true)"
+  if [[ -n "$rest" ]]; then printf '%s\n' "$rest" > "$STATE"; else rm -f "$STATE"; fi
+}
+
+valid_pkg() { [[ "$1" =~ ^[A-Za-z][A-Za-z0-9_.]*$ ]] || die "nombre de paquete inválido: $1"; }
+
+# Destino actual de un puerto (vacío si no hay túnel): tunnel_target reverse|forward PUERTO
+tunnel_target() {
+  local list; list="$(adb "$1" --list | tr -d '\r')" || return 1
+  awk -v p="tcp:$2" '$2 == p { print $3; exit }' <<<"$list"
+}
+
+# ensure_tunnel reverse|forward PUERTO DESTINO: crea el túnel y lo anota, o reutiliza el que ya apunta ahí.
+ensure_tunnel() {
+  local kind="$1" port="$2" want="$3" now
+  now="$(tunnel_target "$kind" "$port")" || die "no pude listar los túneles $kind."
+  [[ "$now" == "$want" ]] && return 0
+  [[ -z "$now" ]] || die "el puerto $port ya tiene un túnel $kind hacia $now: usa otro puerto o quítalo tú."
+  adb "$kind" "tcp:$port" "$want" >/dev/null || die "no pude crear el túnel $kind tcp:$port."
+  remember "$kind=$port"
+}
+
+# drop_tunnel reverse|forward PUERTO: correcto también si el túnel ya no existe.
+drop_tunnel() {
+  local now
+  adb "$1" --remove "tcp:$2" >/dev/null 2>&1 && return 0
+  now="$(tunnel_target "$1" "$2" 2>/dev/null)" && [[ -z "$now" ]]
+}
 
 device_lines() { adb devices -l | tail -n +2 | sed '/^[[:space:]]*$/d'; }
 
@@ -88,10 +129,11 @@ cmd_cdp() {
     echo "Abre una página con Chrome al frente y repite, o usa la sonda en página (references/perf-probe.md)."
     return 1
   fi
-  adb forward "tcp:$port" localabstract:chrome_devtools_remote >/dev/null
+  need_state
+  ensure_tunnel forward "$port" localabstract:chrome_devtools_remote
   v="$(curl -s -m 5 "http://127.0.0.1:$port/json/version" || true)"
   if [[ -z "$v" ]]; then
-    adb forward --remove "tcp:$port" >/dev/null 2>&1 || true
+    if grep -qxF "forward=$port" "$STATE" 2>/dev/null && drop_tunnel forward "$port"; then forget "forward=$port"; fi
     echo "el socket existe pero no responde: ciérralo y ábrelo de nuevo (am force-stop), o usa la sonda en página."
     return 1
   fi
@@ -101,22 +143,35 @@ cmd_cdp() {
 
 cmd_up() {
   [[ $# -ge 1 ]] || die "uso: up PUERTO..."
+  local p prev
+  for p in "$@"; do [[ "$p" =~ ^[0-9]+$ ]] || die "puerto inválido: $p"; done
   cmd_devices >/dev/null
-  if [[ ! -f "$STATE" ]]; then  # solo guarda el valor original la primera vez
-    echo "stay_on=$(sh_ settings get global stay_on_while_plugged_in)" > "$STATE"
+  need_state
+  if ! grep -q '^stay_on=' "$STATE" 2>/dev/null; then  # solo guarda el valor original la primera vez
+    prev="$(sh_ settings get global stay_on_while_plugged_in)" || die "no pude leer el ajuste de pantalla: no cambio nada."
+    [[ "$prev" == "null" ]] && prev=0
+    [[ "$prev" =~ ^[0-9]+$ ]] || die "valor inesperado del ajuste de pantalla ('$prev'): no cambio nada."
+    remember "stay_on=$prev"
   fi
-  adb shell svc power stayon true
-  local p
-  for p in "$@"; do adb reverse "tcp:$p" "tcp:$p" >/dev/null && echo "reverse tcp:$p"; done
+  adb shell svc power stayon true || die "no pude mantener la pantalla encendida."
+  for p in "$@"; do ensure_tunnel reverse "$p" "tcp:$p"; echo "reverse tcp:$p"; done
 }
 
 cmd_open() {
   [[ $# -ge 1 ]] || die "uso: open URL [paquete]"
-  local url="$1" pkg="${2:-$PKG_DEFAULT}"
+  local url="$1" pkg="${2:-$PKG_DEFAULT}" out quoted
+  [[ "$url" != *[[:cntrl:]]* ]] || die "la URL contiene caracteres de control."
+  valid_pkg "$pkg"
   cmd_devices >/dev/null
   ensure_unlocked
-  # las comillas simples viajan hasta el shell del teléfono: sin ellas `&` corta la URL
-  adb shell am start -a android.intent.action.VIEW -d "'$url'" -f 0x10000000 "$pkg" | tail -1
+  need_state
+  # El teléfono vuelve a interpretar la línea: la URL viaja entre comillas simples y las suyas se escapan.
+  quoted="'$(sed "s/'/'\\\\''/g" <<<"$url")'"
+  out="$(sh_ am start -a android.intent.action.VIEW -d "$quoted" -f 0x10000000 "$pkg" 2>&1)" || die "no pude abrir la URL: $out"
+  # `am start` sale con 0 aunque falle: lo dice en una línea que empieza por Error.
+  ! grep -q '^Error' <<<"$out" || die "no pude abrir la URL: $out"
+  remember "opened=$pkg"
+  tail -1 <<<"$out"
 }
 
 cmd_await() {
@@ -137,19 +192,28 @@ cmd_shot() {
   echo "$1 ($(wc -c < "$1") bytes)"
 }
 
-cmd_stop() { adb shell am force-stop "${1:-$PKG_DEFAULT}"; }
+cmd_stop() { valid_pkg "${1:-$PKG_DEFAULT}"; adb shell am force-stop "${1:-$PKG_DEFAULT}"; }
 
+# Deshace cada línea del estado. Lo que falle se queda anotado para repetir `down`.
 cmd_down() {
-  adb reverse --remove-all >/dev/null 2>&1 || true
-  adb forward --remove-all >/dev/null 2>&1 || true
-  if [[ -f "$STATE" ]]; then
-    local prev; prev="$(sed -n 's/^stay_on=//p' "$STATE")"
-    [[ "$prev" =~ ^[0-9]+$ ]] || prev=0
-    adb shell settings put global stay_on_while_plugged_in "$prev"
-    rm -f "$STATE"
+  need_state
+  if [[ ! -s "$STATE" ]]; then echo "nada que deshacer: no hay cambios anotados para este teléfono."; return 0; fi
+  local line val ok pending=()
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    val="${line#*=}"; ok=0
+    case "$line" in
+      reverse=*|forward=*) drop_tunnel "${line%%=*}" "$val" && ok=1 ;;
+      stay_on=*) adb shell settings put global stay_on_while_plugged_in "$val" </dev/null && ok=1 ;;
+      opened=*) adb shell am force-stop "$val" </dev/null && ok=1 ;;
+    esac
+    if (( ok )); then echo "deshecho: $line"; else pending+=("$line"); echo "adb-phone: no pude deshacer: $line" >&2; fi
+  done < "$STATE"
+  if (( ${#pending[@]} )); then
+    printf '%s\n' "${pending[@]}" > "$STATE"
+    die "quedan ${#pending[@]} cambios sin deshacer (anotados en $STATE): revisa la conexión y repite \`down\`."
   fi
-  adb shell am force-stop "$PKG_DEFAULT" || true
-  echo "túneles cerrados, pantalla restaurada, $PKG_DEFAULT cerrado"
+  rm -f "$STATE"
+  echo "restauración completa"
 }
 
 case "${1:-}" in
@@ -164,5 +228,5 @@ case "${1:-}" in
   shot) shift; cmd_shot "$@" ;;
   stop) shift; cmd_stop "$@" ;;
   down) cmd_down ;;
-  *) sed -n '2,17p' "$0"; exit 2 ;;
+  *) sed -n '2,18p' "$0"; exit 2 ;;
 esac

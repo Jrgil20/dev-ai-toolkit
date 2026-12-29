@@ -74,7 +74,11 @@ def main():
             sys.exit(1)
         elapsed = time.time() - t0
 
-        bot_msg = data["choices"][0]["message"]["content"].strip()
+        try:
+            bot_msg = (data["choices"][0]["message"]["content"] or "").strip()  # null counts as empty
+        except (KeyError, IndexError, TypeError, AttributeError):
+            print("❌ FAILED: Response is not an OpenAI-compatible chat completion.")
+            sys.exit(1)
         history.append({"role": "assistant", "content": bot_msg})
         assistant_msgs.append(bot_msg)
 

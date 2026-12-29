@@ -19,7 +19,7 @@ Delegate bounded work to the OpenCode CLI (`opencode`, on `PATH`) to preserve pr
 
 `opencode-go/deepseek-v4.1-flash` (`--tier fast`) is strong at day-to-day implementation and has a generous quota. When creating a plan, delegate any clearly bounded, verifiable step to it (or `--tier free` for drafts):
 
-- **Good candidates to delegate:** feature endpoints, UI components, adapters/modules following an existing pattern, unit/mutation tests, refactors, and PR/commit drafts (`--tier free`). Always pair coding steps with `--gate "<test/lint cmd>"` when a fast check exists.
+- **Good candidates to delegate:** feature endpoints, UI components, adapters/modules following an existing pattern, unit/mutation tests, refactors, and PR/commit drafts (`--tier free`). Pair coding steps with `--gate "<test/lint cmd>"` when a fast check exists. The exception is `-w`: the wrapper rejects that combination, so run the check inside the worktree afterwards.
 - **Keep inline:** interactive debugging, SSH/remote operations, secrets or auth-critical edits, and trivial 1–2 line fixes where spawning OpenCode costs more than doing it directly.
 
 ## Tiered model ladder
@@ -42,10 +42,11 @@ Always start at `fast` (`opencode-go/deepseek-v4.1-flash`). Escalate only when s
 
 ## Running a task
 
-Always invoke OpenCode through `scripts/opencode-run.sh`:
+Always invoke OpenCode through `scripts/opencode-run.sh`. Replace `/path/to/opencode` with the real path of this skill, and define `SKILL_DIR` in every command because each one runs in a new shell:
 
 ```bash
-scripts/opencode-run.sh --tier fast --dir /path/to/repo "<prompt>"
+SKILL_DIR="/path/to/opencode"  # folder that contains this SKILL.md
+bash "$SKILL_DIR/scripts/opencode-run.sh" --tier fast --dir /path/to/repo "<prompt>"
 ```
 
 Useful flags:
@@ -54,8 +55,11 @@ Useful flags:
 - `-m <provider/model>`: explicit model override when the user names one.
 - `--dir <path>`: runs OpenCode in the target repository directory.
 - `--gate "<cmd>"`: runs a deterministic verification gate (e.g. `pnpm typecheck && pnpm test`) right after OpenCode succeeds; exits `68` with trimmed failure output if the gate fails.
+  - It runs with `pipefail`, so `pnpm test | tail` fails when the tests fail. A reader that closes early (`cmd | head -1`, `cmd | grep -q x`) can also fail the gate; redirect to a file instead. With `;`, only the last command counts, so join checks with `&&`.
+  - It cannot be empty and cannot be combined with `-w`/`--worktree` in any spelling (`-w=slug`, `-wslug`, `-cw`): the gate would run outside the worktree and could approve unchanged code. The wrapper exits `64` before starting OpenCode. To verify worktree edits, run the check inside the worktree yourself.
+  - Ambiguous short groups are rejected too. Write short options separately (`-c -s <id>`), and pass a value that starts with a dash as `--title=-value`.
 - `--auto`: auto-approve permissions not explicitly denied. Enforced by the wrapper to require `-w`/`--worktree` unless `OPENCODE_ALLOW_AUTO_IN_PLACE=1` is set.
-- `-w [name]` / `--worktree`: isolate parallel or `--auto` edits in a dedicated git worktree.
+- `-w [name]` / `--worktree`: isolate parallel or `--auto` edits in a dedicated git worktree. Not compatible with `--gate`. For `--auto`, write it as `-w` or `--worktree`; grouped or attached forms do not count as isolation.
 - `--format json`: structured JSON output when the caller needs machine-parseable results.
 - `-f <file>`: attach specific file context.
 - `-c` / `-s <id>`: continue a previous session for a single follow-up instead of resending context.

@@ -1,0 +1,27 @@
+# Fechas de los subagentes de adapters/claude-code/agents/ (su formato no admite metadata).
+#
+# Lo escribe `python3 scripts/toolkit.py catalog`: si el contenido de un agente cambió
+# (sha256 distinto), pone `updated` en la fecha de hoy. Con `--keep-agent-dates` solo
+# renueva el hash (cambios de formato). Al vivir aquí y no en el historial git, las fechas
+# no dependen del día del commit, de [skip-date], ni de un squash, rebase o clon superficial.
+agents:
+  arch-auditor:
+    added: "2026-07-01"
+    updated: "2026-12-02"
+    sha256: "9db12a2183857b95b1e7999f42ae4869f3506078c838ecad557c1d2374b1b104"
+  code-reviewer:
+    added: "2026-07-01"
+    updated: "2026-12-28"
+    sha256: "958f6703950df5db991f22d84129454ce37e770ea496c477db463fa6a1a5ec98"
+  falsifier:
+    added: "2026-12-02"
+    updated: "2026-12-02"
+    sha256: "e5919516d3bc4b219aae5098e532826ea12552895e6ff41c5511bce1b72db23c"
+  test-runner:
+    added: "2026-07-01"
+    updated: "2026-12-02"
+    sha256: "baf29fbf0f7c3af92aabcc31fba6ec668e30df4869e5107bb61d72bed6ba1018"
+  usage-extractor:
+    added: "2026-07-01"
+    updated: "2026-12-02"
+    sha256: "1a4a6fe86622bdf58808a6674318e4226ece2962e32ef059d1f9e14688adda62"

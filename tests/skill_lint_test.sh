@@ -221,7 +221,7 @@ assert set(d) == {"root", "strict", "skills", "summary", "ok"}, sorted(d)
 assert d["strict"] is False and d["ok"] is False
 assert d["summary"] == {"skills": 6, "errors": 1, "warnings": 3, "passed": 2}, d["summary"]
 skills = {s["name"]: s for s in d["skills"]}
-assert [r["rule"] for r in skills["with-mcp"]["results"]] == ["R1", "R2", "R3", "R4"]
+assert [r["rule"] for r in skills["with-mcp"]["results"]] == ["R1", "R2", "R3", "R4", "R5"]
 assert skills["with-mcp"]["status"] == "error"
 assert skills["good-skill"]["status"] == "pass"
 warns = [r for r in skills["bad-desc"]["results"] if r["status"] == "warn"]
@@ -256,6 +256,133 @@ run_lint
 check "repo real: sale 0" test "$CODE" -eq 0
 check "repo real: ningún [ERROR]" lacks "$OUT" "[ERROR]"
 check "repo real: escanea skills propios" contains "$OUT" "skills/code-review/SKILL.md"
+
+# --- 12. R5: comandos con SKILL_DIR. `lint_body` monta un skill con ese cuerpo (stdin).
+shopt -s lastpipe   # `… | lint_body` corre en este shell y conserva OUT y CODE
+R5="$WORK/r5"
+SK="$R5/skills/demo"
+lint_body() {  # lint_body [archivo relativo, por defecto SKILL.md]
+  rm -rf "$SK"; mkdir -p "$SK/scripts" "$SK/references/sub"
+  : > "$SK/scripts/x.sh"; : > "$SK/scripts/sin-extension"
+  printf -- '---\nname: demo\ndescription: Usar cuando haga falta.\n---\n' > "$SK/SKILL.md"
+  cat >> "$SK/${1:-SKILL.md}"
+  run_lint --root "$R5"
+}
+r5_ok() { check "R5 válido: $1" test "$CODE" -eq 0; check "R5 válido: $1 (PASS)" contains "$OUT" "[PASS] R5"; }
+r5_bad() {  # r5_bad <descripción> <texto esperado>
+  check "R5 inválido: $1: sale 1" test "$CODE" -eq 1
+  check "R5 inválido: $1: '$2'" contains "$OUT" "$2"
+}
+DEF='SKILL_DIR="/ruta/a/demo"  # carpeta que contiene este SKILL.md'
+block() { printf '```%s\n' "$1"; shift; printf '%s\n' "$@"; printf '```\n'; }
+
+block bash "$DEF" 'bash "$SKILL_DIR/scripts/x.sh" --base main' | lint_body
+r5_ok "forma canónica"
+check "R5: el título aparece en la salida" contains "$OUT" "R5 SKILL_DIR"
+
+# 12a. Comilla sin cerrar tras la ruta (las formas de los 6 skills afectados).
+block bash "$DEF" 'bash "$SKILL_DIR/scripts/x.sh --base origin/main' | lint_body
+r5_bad "comilla sin cerrar" 'SKILL.md:7: la comilla de "$SKILL_DIR/scripts/x.sh no se cierra'
+block bash "$DEF" 'bash "${SKILL_DIR}/scripts/x.sh --strict' | lint_body
+r5_bad "comilla sin cerrar con llaves" 'SKILL.md:7: la comilla de "${SKILL_DIR}/scripts/x.sh no se cierra'
+block bash "$DEF" 'bash "$SKILL_DIR/scripts/x.sh --include '"'a|b'"' --run"' | lint_body
+r5_bad "comilla cerrada después de los argumentos" "no se cierra"
+block bash "$DEF" 'bash "$SKILL_DIR/scripts/x.sh \' '  --skill demo' | lint_body
+r5_bad "comilla sin cerrar con continuación" "SKILL.md:7: la comilla"
+block bash "$DEF" 'bash "$SKILL_DIR/scripts/x.sh' | lint_body
+r5_bad "comilla sin cerrar al final de línea" "SKILL.md:7: la comilla"
+printf 'Ejecuta `bash "$SKILL_DIR/scripts/x.sh --help` y corrige.\n' | lint_body
+r5_bad "comilla sin cerrar en código en línea" "SKILL.md:5: la comilla"
+printf 'El valor `"a` y `bash "$SKILL_DIR/scripts/x.sh verify`.\n' | lint_body
+r5_bad "cada tramo en línea se evalúa por separado" "SKILL.md:5: la comilla"
+printf '   ```bash\r\n   %s\r\n   bash "$SKILL_DIR/scripts/x.sh a\r\n   ```\r\n' "$DEF" | lint_body
+r5_bad "CRLF y bloque sangrado" "SKILL.md:7: la comilla"
+block text 'bash "$SKILL_DIR/scripts/x.sh a' | lint_body references/sub/guia.md
+r5_bad "references/ anidado" "references/sub/guia.md:2: la comilla"
+printf 'Ejecuta `bash "$SKILL_DIR/scripts/x.sh" --help`; `SKILL_DIR` es la carpeta. Texto con $SKILL_DIR/scripts.\n' | lint_body
+r5_ok "código en línea bien cerrado y prosa"
+block bash "$DEF" 'PATH="$SKILL_DIR/scripts:$PATH"' 'bash "$SKILL_DIR"/scripts/x.sh a' \
+  'bash "${SKILL_DIR}/scripts/x.sh"' '[ -d "$SKILL_DIR" ] && echo "usa $SKILL_DIR/scripts/x.sh ahora"' \
+  'bash -c "bash \"$SKILL_DIR/scripts/x.sh\" a"' 'echo "$SKILL_DIR no existe"' | lint_body
+r5_ok "otras formas correctas de entrecomillar"
+
+# 12b. El script citado tiene que existir dentro del skill.
+block bash "$DEF" 'bash "$SKILL_DIR/scripts/no.sh" a' | lint_body
+r5_bad "script inexistente" "SKILL.md:7: scripts/no.sh no existe en el skill"
+printf 'Usa `$SKILL_DIR/scripts/no.py`.\n' | lint_body references/a.md
+r5_bad "script inexistente sin comillas, en references/" "references/a.md:1: scripts/no.py no existe"
+block bash "$DEF" 'bash "$SKILL_DIR"/scripts/no.sh' | lint_body
+r5_bad "script inexistente con la comilla antes de la barra" "scripts/no.sh no existe"
+block bash "$DEF" '"$SKILL_DIR/scripts/otro" a' | lint_body
+r5_bad "script inexistente sin extensión" "scripts/otro no existe"
+mkdir -p "$R5/skills"; : > "$R5/skills/fuera.sh"
+block bash "$DEF" 'bash "$SKILL_DIR/../fuera.sh"' | lint_body
+r5_bad "script fuera del skill" "../fuera.sh no existe en el skill"
+rm -f "$R5/skills/fuera.sh"
+block bash "$DEF" '"$SKILL_DIR/scripts/sin-extension" a' 'ls "$SKILL_DIR/scripts/"' \
+  'bash "$SKILL_DIR/scripts/<nombre>.sh"' 'ls "$SKILL_DIR"/scripts/*.sh' 'bash "$SKILL_DIR/scripts/$x.sh"' \
+  'cat "$SKILL_DIR/assets/salida.csv"' 'echo \$SKILL_DIR/scripts/no.sh "$SKILL_DIR_OTRO/scripts/no.sh"' | lint_body
+r5_ok "carpetas, plantillas, globs, datos y otras variables"
+
+# 12c. Cada bloque bash define SKILL_DIR antes de usarlo.
+USE='bash "$SKILL_DIR/scripts/x.sh"'
+UNDEF="el bloque usa SKILL_DIR sin definirlo antes"
+for lang in bash sh shell console '' 'bash title="x"'; do
+  block "$lang" "$USE" | lint_body
+  r5_bad "sin definir (cerca '$lang')" "SKILL.md:6: $UNDEF"
+done
+{ block bash "$DEF" "$USE"; block bash "$USE"; } | lint_body
+r5_bad "la definición de otro bloque no cuenta" "SKILL.md:10: $UNDEF"
+block bash "$USE" "$DEF" | lint_body
+r5_bad "definida después de usarla" "SKILL.md:6: $UNDEF"
+block bash "# $DEF" "$USE" | lint_body
+r5_bad "definición comentada" "SKILL.md:7: $UNDEF"
+block bash 'SKILL_DIR=""' "$USE" | lint_body
+r5_bad "definición vacía" "SKILL.md:7: $UNDEF"
+block bash 'SKILL_DIR=' "$USE" | lint_body
+r5_bad "definición sin valor" "SKILL.md:7: $UNDEF"
+block bash "SKILL_DIR=/ruta $USE" | lint_body
+r5_bad "asignación como prefijo del comando" "SKILL.md:6: $UNDEF"
+block bash 'SKILL_DIR=/ruta \' "  $USE" | lint_body
+r5_bad "asignación como prefijo con continuación" "SKILL.md:7: $UNDEF"
+block bash 'MY_SKILL_DIR=/ruta' "$USE" | lint_body
+r5_bad "otra variable con nombre parecido" "SKILL.md:7: $UNDEF"
+printf '````markdown\n```bash\n%s\n```\n````\n```bash\n%s\n```\n' "$DEF" "$USE" | lint_body
+r5_bad "una cerca anidada no invierte el estado" "SKILL.md:11: $UNDEF"
+for def in 'export SKILL_DIR=/ruta' 'SKILL_DIR="$(cd "$(dirname "$0")" && pwd)"' 'A=1 SKILL_DIR=/ruta' \
+           'cd /tmp && SKILL_DIR=/ruta; ls' 'for SKILL_DIR in a b; do :; done' 'read -r SKILL_DIR' \
+           ': "${SKILL_DIR:=/ruta}"' '# usa $SKILL_DIR/scripts/x.sh
+SKILL_DIR=/ruta' '$ SKILL_DIR=/ruta'; do
+  block bash "$def" "$USE" | lint_body
+  r5_ok "definición '$def'"
+done
+block bash "SKILL_DIR=/ruta; $USE" | lint_body
+r5_ok "definición y uso en la misma línea"
+block bash 'bash "${SKILL_DIR:-/ruta}/scripts/x.sh"' | lint_body
+r5_ok "valor por defecto"
+block python 'print("$SKILL_DIR/scripts/x.sh")' | lint_body
+r5_ok "un bloque que no es bash no exige definición"
+
+# 12d. Una referencia ilegible no pasa por revisada.
+printf '\377\n' | lint_body references/a.md
+r5_bad "references/ no UTF-8" "references/a.md: no se pudo leer"
+
+# --- 13. Sin skills que revisar no hay éxito.
+mkdir -p "$WORK/vacio/skills"
+for opts in "" --strict --json; do
+  # shellcheck disable=SC2086
+  run_lint --root "$WORK/vacio" $opts
+  check "raíz vacía $opts: sale 2" test "$CODE" -eq 2
+  check "raíz vacía $opts: lo explica" contains "$ERR" "ningún skill que revisar"
+done
+
+# --- 14. Encabezados dentro de una cerca no cuentan, aunque contenga cercas más cortas.
+mkdir -p "$WORK/cercas/skills/demo"
+printf -- '---\nname: demo\ndescription: Usar cuando haga falta.\n---\n````md\n```\n## Errores\nNo usar.\n```\n````\n' \
+  > "$WORK/cercas/skills/demo/SKILL.md"
+run_lint --root "$WORK/cercas"
+check "encabezado en cerca anidada: R2 avisa" contains "$OUT" "[WARN] R2"
+check "límite en cerca anidada: R3 avisa" contains "$OUT" "[WARN] R3"
 
 echo "skill_lint_test: $passed passed, $failed failed"
 (( failed == 0 ))

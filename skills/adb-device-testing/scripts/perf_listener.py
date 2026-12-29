@@ -27,7 +27,13 @@ def make_handler(path):
             self.end_headers()
 
         def do_POST(self):
-            n = int(self.headers.get("content-length", 0))
+            try:
+                n = int(self.headers.get("content-length", 0))
+            except ValueError:
+                self.send_response(400)
+                self._cors()
+                self.end_headers()
+                return
             if n <= 0 or n > MAX_BODY:
                 self.send_response(413)
                 self._cors()

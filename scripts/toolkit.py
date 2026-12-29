@@ -5,22 +5,25 @@ Subcomandos:
   validate   Valida frontmatter (spec agentskills.io), fechas de metadata,
              archivos referenciados, SOURCE.md de vendor/, submódulos de external/
              y el catálogo de comunidad. Reporta lo vencido y lo que vence pronto.
-  catalog    Genera CATALOG.md con fechas y estado de vigencia de todo el kit.
+  catalog    Genera CATALOG.md con fechas y estado de vigencia de todo el kit, y pone
+             al día catalog/agents.yaml (fechas y hash de cada subagente). Exige los
+             submódulos inicializados: sin ellos el catálogo saldría incompleto.
   external   Compara cada submódulo de external/ y cada recurso de
              catalog/frontend-anti-slop.yaml con su upstream (requiere red) y dice
              si está al día o cuántos commits va atrasado. Nunca clona nada.
 
 Uso:
   python3 scripts/toolkit.py validate [--fail-on-stale] [--today YYYY-MM-DD]
-  python3 scripts/toolkit.py catalog  [--today YYYY-MM-DD]
+  python3 scripts/toolkit.py catalog  [--today YYYY-MM-DD] [--check | --keep-agent-dates]
   python3 scripts/toolkit.py external [--fail-if-behind]
 
-Requiere: Python 3.9+, PyYAML (pip install pyyaml) y git (para fechas de agentes).
+Requiere: Python 3.9+, PyYAML (pip install pyyaml) y git (submódulos e historial).
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import re
 import subprocess
 import sys
@@ -53,6 +56,17 @@ FRONTEND_MONTHS = 3
 SOON_DAYS = 30
 SKIP_DATE_TAG = "[skip-date]"
 AGENT_MONTHS = 6
+AGENT_KEYS = ("added", "updated", "sha256")
+AGENTS_HEADER = """\
+# Fechas de los subagentes de adapters/claude-code/agents/ (su formato no admite metadata).
+#
+# Lo escribe `python3 scripts/toolkit.py catalog`: si el contenido de un agente cambió
+# (sha256 distinto), pone `updated` en la fecha de hoy. Con `--keep-agent-dates` solo
+# renueva el hash (cambios de formato). Al vivir aquí y no en el historial git, las fechas
+# no dependen del día del commit, de [skip-date], ni de un squash, rebase o clon superficial.
+"""
+HEADER_RE = re.compile(
+    r"^> Generado por `python3 scripts/toolkit\.py catalog` el \*\*([^*\n]*)\*\*", re.MULTILINE)
 # Rutas relativas mencionadas en un SKILL.md (references/x.md, scripts/y.py, assets/z).
 REF_RE = re.compile(r"(?<![\w/.-])((?:references|scripts|assets)/[\w./-]+\.[A-Za-z0-9]+)")
 
@@ -105,9 +119,8 @@ def git_dates(path: Path) -> tuple[str | None, str | None]:
 
     Ignora commits cuyo mensaje contiene SKIP_DATE_TAG (movimientos, cambios solo de
     metadata, formato): no cambian el contenido, así que no cuentan como "actualizado".
-    Si el archivo tiene cambios sin commitear en el árbol de trabajo, cuenta como
-    actualizado hoy: así el catálogo generado antes de commitear coincide con el que
-    verá CI después del commit (la fecha del commit es la de hoy).
+    Solo sirve para avisos de `validate`: CATALOG.md no puede depender de estas fechas,
+    porque cambian con el día del commit, un squash o un rebase.
     """
     rel = str(path.relative_to(ROOT))
     try:
@@ -116,18 +129,9 @@ def git_dates(path: Path) -> tuple[str | None, str | None]:
              f"--grep={SKIP_DATE_TAG}", "--", rel],
             cwd=ROOT, capture_output=True, text=True, check=True,
         ).stdout.split()
-        dirty = subprocess.run(
-            ["git", "status", "--porcelain", "--", rel],
-            cwd=ROOT, capture_output=True, text=True, check=True,
-        ).stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
         return None, None
-    first, last = (out[-1], out[0]) if out else (None, None)
-    if dirty:
-        today = dt.date.today().isoformat()
-        first = first or today
-        last = today
-    return first, last
+    return (out[-1], out[0]) if out else (None, None)
 
 
 def git(*args: str, cwd: Path = ROOT) -> str | None:
@@ -152,14 +156,12 @@ def submodules() -> list[dict]:
     out = []
     for name, m in sorted(mods.items()):
         path = m.get("path", name)
+        # El índice, no HEAD: es lo que tendrá el próximo commit, así que el catálogo
+        # generado antes de commitear un bump coincide con el que verá CI después.
         pinned = None
-        tree = git("ls-tree", "HEAD", path)          # "160000 commit <sha>\t<path>"
-        if tree and tree.split()[1] == "commit":
-            pinned = tree.split()[2]
-        else:                                        # aún no commiteado: usar el índice
-            staged = git("ls-files", "-s", path)
-            if staged and staged.startswith("160000"):
-                pinned = staged.split()[1]
+        staged = git("ls-files", "-s", "--", path)   # "160000 <sha> 0\t<path>"
+        if staged and staged.startswith("160000"):
+            pinned = staged.split()[1]
         # toolkit-skills = "<carpeta>:<stack> ..." (sin la clave: todos, stack general)
         declared = [tuple(pair.split(":", 1)) if ":" in pair else (pair, "general")
                     for pair in m.get("toolkit-skills", "").split()]
@@ -167,6 +169,80 @@ def submodules() -> list[dict]:
                     "branch": m.get("branch", ""), "pinned": pinned,
                     "initialized": (ROOT / path / ".git").exists()})
     return out
+
+
+def submodule_problems() -> list[str]:
+    """Motivos por los que external/ no permite generar ni comprobar el catálogo."""
+    problems = []
+    for sm in submodules():
+        if not sm["initialized"]:
+            problems.append(f"{sm['path']}: submódulo no inicializado "
+                            "(git submodule update --init)")
+            continue
+        head = git("rev-parse", "HEAD", cwd=ROOT / sm["path"])
+        if not sm["pinned"] or head != sm["pinned"]:
+            problems.append(
+                f"{sm['path']}: la copia está en {(head or '?')[:7]} pero el commit fijado es "
+                f"{(sm['pinned'] or 'ninguno')[:7]} (si es un bump: git add {sm['path']}; "
+                "si no: git submodule update)")
+    return problems
+
+
+# --------------------------------------------------------------------------- fechas de agentes
+def agent_files() -> list[Path]:
+    return sorted((ROOT / "adapters" / "claude-code" / "agents").glob("*.md"))
+
+
+def agent_hash(path: Path) -> str:
+    """sha256 del contenido con saltos LF, para que un checkout CRLF no lo altere."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def read_agent_dates() -> dict[str, dict]:
+    """catalog/agents.yaml como {agente: {added, updated, sha256}}. ValueError si es inválido."""
+    path = ROOT / "catalog" / "agents.yaml"
+    if not path.exists():
+        return {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (yaml.YAMLError, UnicodeDecodeError) as exc:
+        raise ValueError(f"YAML inválido: {exc}") from exc
+    agents = data.get("agents") if isinstance(data, dict) else None
+    if not isinstance(agents, dict):
+        raise ValueError("falta el mapa 'agents'")
+    for name, rec in agents.items():
+        if not isinstance(rec, dict) or not all(isinstance(rec.get(k), str) for k in AGENT_KEYS):
+            raise ValueError(f"{name}: se esperan {', '.join(AGENT_KEYS)} entre comillas")
+        if not is_date(rec["added"]) or not is_date(rec["updated"]):
+            raise ValueError(f"{name}: added y updated deben ser fechas 'YYYY-MM-DD' válidas")
+        if rec["added"] > rec["updated"]:
+            raise ValueError(f"{name}: added es posterior a updated")
+    return agents
+
+
+def refresh_agent_dates(records: dict[str, dict], today: dt.date,
+                        keep_dates: bool = False) -> dict[str, dict]:
+    """Registro al día: conserva fechas si el contenido no cambió; retira agentes borrados."""
+    fresh = {}
+    for agent in agent_files():
+        digest, old = agent_hash(agent), records.get(agent.stem)
+        if old is None:
+            fresh[agent.stem] = {"added": today.isoformat(), "updated": today.isoformat(),
+                                 "sha256": digest}
+        elif old["sha256"] == digest or keep_dates:
+            fresh[agent.stem] = {**old, "sha256": digest}
+        else:
+            fresh[agent.stem] = {"added": min(old["added"], today.isoformat()),
+                                 "updated": today.isoformat(), "sha256": digest}
+    return fresh
+
+
+def render_agent_dates(records: dict[str, dict]) -> str:
+    out = [AGENTS_HEADER.rstrip("\n"), "agents:" if records else "agents: {}"]
+    for name, rec in sorted(records.items()):
+        out.append(f"  {name}:")
+        out += [f'    {key}: "{rec[key]}"' for key in AGENT_KEYS]
+    return "\n".join(out) + "\n"
 
 
 def freshness(review_by: str, today: dt.date, status: str = "active",
@@ -284,6 +360,8 @@ def load_own(base: str, kind: str, rep: Report, today: dt.date) -> list[Item]:
         check_spec(sdir, fm, rep, where)
         check_body(sdir, body, rep, where)
         meta = fm.get("metadata") or {}
+        if not isinstance(meta, dict) or not all(isinstance(v, str) for v in meta.values()):
+            continue                        # check_spec ya reportó el error
         for key in OWN_META_KEYS:
             if key not in meta:
                 rep.err(where, f"falta metadata.{key}")
@@ -330,6 +408,8 @@ def load_vendor(rep: Report, today: dt.date) -> list[Item]:
         for key in SOURCE_KEYS:
             if key not in src:
                 rep.err(where, f"SOURCE.md sin '{key}'")
+            elif not isinstance(src[key], str):
+                rep.err(where, f"SOURCE.md: {key} debe ser texto entre comillas")
         if not any(sdir.glob("LICENSE*")) and "sin archivo" not in str(src.get("license", "")) \
                 and "no incluye" not in str(src.get("license", "")):
             rep.warn(where, "no hay archivo LICENSE* junto a la copia")
@@ -357,9 +437,27 @@ def load_community(rep: Report, vendor_names: set[str]) -> tuple[list[Item], dic
     except yaml.YAMLError as exc:
         rep.err(where, f"YAML inválido: {exc}")
         return [], {}
+    raw = data.get("entries") if isinstance(data, dict) else None
+    if not isinstance(raw, list):
+        rep.err(where, "falta la lista 'entries'")
+        return [], {}
     items, seen, entries = [], set(), {}
-    for entry in data.get("entries", []):
-        eid = entry.get("id", "?")
+    for entry in raw:
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+            rep.err(where, "cada entrada debe ser un mapa con 'id' de texto")
+            continue
+        eid = entry["id"]
+        vendored, recommended = entry.get("vendored") or [], entry.get("recommended") or []
+        if not isinstance(vendored, list) or not all(isinstance(v, str) for v in vendored):
+            rep.err(f"{where}#{eid}", "vendored debe ser una lista de nombres")
+            continue
+        if not isinstance(recommended, list) or not all(
+                isinstance(r, dict) and isinstance(r.get("name"), str) for r in recommended):
+            rep.err(f"{where}#{eid}", "recommended debe ser una lista de mapas con 'name'")
+            continue
+        if not isinstance(entry.get("submodule", ""), str):
+            rep.err(f"{where}#{eid}", "submodule debe ser una ruta de texto")
+            continue
         entries[eid] = entry
         w = f"{where}#{eid}"
         for key in COMMUNITY_KEYS:
@@ -424,7 +522,7 @@ def load_frontend(rep: Report, today: dt.date) -> tuple[list[Item], dict]:
         if not isinstance(rule, dict):
             rep.err(where, "cada regla debe ser un mapa")
             continue
-        rid = rule.get("id", "?")
+        rid = str(rule.get("id", "?"))
         rule_ids.append(rid)
         for key in ("id", "label", "text"):
             if not isinstance(rule.get(key), str) or not rule[key].strip():
@@ -474,7 +572,7 @@ def load_frontend(rep: Report, today: dt.date) -> tuple[list[Item], dict]:
         if not isinstance(entry, dict):
             rep.err(where, "cada entrada debe ser un mapa")
             continue
-        eid = entry.get("id", "?")
+        eid = str(entry.get("id", "?"))
         w = f"{where}#{eid}"
         for key in FRONTEND_KEYS:
             if key not in entry:
@@ -484,7 +582,7 @@ def load_frontend(rep: Report, today: dt.date) -> tuple[list[Item], dict]:
         seen.add(eid)
         if entry.get("layer") not in layer_ids:
             rep.err(w, f"layer inválido: {entry.get('layer')!r}")
-        if entry.get("kind") not in FRONTEND_KINDS:
+        if entry.get("kind") not in sorted(FRONTEND_KINDS):
             rep.err(w, f"kind inválido: {entry.get('kind')!r}")
         for key in ("name", "repo", "license", "purpose", "when"):
             if not isinstance(entry.get(key), str) or not entry[key].strip():
@@ -549,6 +647,8 @@ def load_external(rep: Report, community: dict[str, dict]) -> list[Item]:
         if entry is None:
             rep.err(where, "submódulo sin entrada en catalog/community.yaml (campo submodule)")
             continue
+        if not is_date(entry.get("review-by")):     # load_community ya reportó el error
+            continue
         if not sm["branch"]:
             rep.warn(where, "sin 'branch' en .gitmodules: `git submodule update --remote` "
                             "no sabrá qué rama seguir")
@@ -587,7 +687,8 @@ def load_external(rep: Report, community: dict[str, dict]) -> list[Item]:
                 continue
             check_spec(sdir, fm, rep, w, upstream=True)
             check_body(sdir, body, rep, w)
-            commit_date = git("log", "-1", "--format=%cs", cwd=ROOT / where) or ""
+            commit_date = git("log", "-1", "--format=%cs", sm["pinned"] or "HEAD",
+                              cwd=ROOT / where) or ""
             items.append(Item("external", fm.get("name", sdir.name), w,
                               updated=commit_date, review_by=entry["review-by"],
                               origin=f"https://github.com/{entry.get('repo', '')}",
@@ -599,27 +700,50 @@ def load_external(rep: Report, community: dict[str, dict]) -> list[Item]:
     return items
 
 
-def load_agents(rep: Report) -> list[Item]:
+def load_agents(rep: Report, today: dt.date, records: dict[str, dict] | None = None) -> list[Item]:
+    """Subagentes con las fechas de catalog/agents.yaml (o de `records`, si se pasa)."""
+    registry = "catalog/agents.yaml"
+    if records is None:
+        try:
+            records = read_agent_dates()
+        except ValueError as exc:
+            rep.err(registry, str(exc))
+            return []
     items = []
-    for agent in sorted((ROOT / "adapters" / "claude-code" / "agents").glob("*.md")):
+    files = agent_files()
+    for orphan in sorted(set(records) - {f.stem for f in files}):
+        rep.err(registry, f"'{orphan}' ya no existe en adapters/: corre 'catalog'")
+    for agent in files:
         where = str(agent.relative_to(ROOT))
         try:
             fm, _ = read_frontmatter(agent)
         except ValueError as exc:
             rep.err(where, str(exc))
             continue
-        first, last = git_dates(agent)
-        if not last:
-            rep.warn(where, "sin historial git: no se pueden derivar fechas")
+        skills = fm.get("skills") or []
+        if not isinstance(skills, list) or not all(isinstance(s, str) for s in skills):
+            rep.err(where, "skills debe ser una lista de nombres")
             continue
-        review = add_months(parse_date(last), AGENT_MONTHS).isoformat()
-        items.append(Item("agent", fm.get("name", agent.stem), where, first, last, review,
-                          volatility="tooling",
-                          extra={"model": fm.get("model", ""), "skills": fm.get("skills") or []}))
+        rec = records.get(agent.stem)
+        if rec is None:
+            rep.err(where, f"sin fechas en {registry}: corre 'catalog'")
+            continue
+        if rec["sha256"] != agent_hash(agent):
+            rep.err(where, f"cambió y {registry} no lo refleja: corre 'catalog'")
+            continue
+        # Un día de margen: quien edita puede ir por delante de la zona horaria de CI.
+        if parse_date(rec["updated"]) > today + dt.timedelta(days=1):
+            rep.err(where, f"updated ({rec['updated']}) está en el futuro en {registry}")
+            continue
+        review = add_months(parse_date(rec["updated"]), AGENT_MONTHS).isoformat()
+        items.append(Item("agent", str(fm.get("name", agent.stem)), where, rec["added"],
+                          rec["updated"], review, volatility="tooling",
+                          extra={"model": fm.get("model", ""), "skills": skills}))
     return items
 
 
-def collect(today: dt.date) -> tuple[list[Item], Report, dict]:
+def collect(today: dt.date, agent_dates: dict[str, dict] | None = None
+            ) -> tuple[list[Item], Report, dict]:
     rep = Report()
     items = load_own("skills", "own", rep, today)
     items += load_own("standalone", "standalone", rep, today)
@@ -631,7 +755,7 @@ def collect(today: dt.date) -> tuple[list[Item], Report, dict]:
     frontend_items, frontend = load_frontend(rep, today)
     items += frontend_items
     items += load_external(rep, entries)
-    items += load_agents(rep)
+    items += load_agents(rep, today, agent_dates)
     names = [i.name for i in items
              if i.kind in ("own", "standalone", "vendor", "external", "frontend")]
     for dup in sorted({n for n in names if names.count(n) > 1}):
@@ -755,7 +879,7 @@ def render_catalog(items: list[Item], today: dt.date, frontend: dict | None = No
         "",
         f"> Generado por `python3 scripts/toolkit.py catalog` el **{today.isoformat()}**. "
         "No editar a mano: la fuente de verdad es el frontmatter de cada skill, "
-        "`vendor/*/SOURCE.md`, `catalog/community.yaml`, `.gitmodules` y el historial git.",
+        "`vendor/*/SOURCE.md`, `catalog/community.yaml`, `catalog/agents.yaml` y `.gitmodules`.",
         ">",
         "> **Estado**: ✅ vigente · ⚠️ por vencer (≤30 días) · ⛔ vencido (revisar/actualizar) · "
         "🚧 incompleto · 🗄️ obsoleto. Ventanas de revisión: conceptual 12 meses, "
@@ -821,7 +945,7 @@ def render_catalog(items: list[Item], today: dt.date, frontend: dict | None = No
                    f"| {freshness(i.review_by, today, relative=False)} |")
     out += render_frontend(frontend or {}, today)
     out += ["", "## Subagentes de Claude Code (`adapters/claude-code/agents/`)", "",
-            "Fechas derivadas del historial git; revisión a los 6 meses del último cambio "
+            "Fechas de `catalog/agents.yaml`; revisión a los 6 meses del último cambio "
             "(dependen de alias de modelo y campos de Claude Code).", "",
             "| Agente | Modelo | Skills precargados | Agregado | Actualizado "
             "| Revisar antes de | Estado |",
@@ -893,6 +1017,66 @@ def cmd_external(fail_if_behind: bool) -> int:
     return 1 if (fail_if_behind and problems_any) else 0
 
 
+# --------------------------------------------------------------------------- catalog
+def catalog_header_date(text: str, today: dt.date) -> str:
+    """Fecha del encabezado de CATALOG.md. ValueError si falta, se repite o no es creíble."""
+    found = HEADER_RE.findall(text)
+    if len(found) != 1:
+        raise ValueError("falta el encabezado 'Generado por'" if not found
+                         else "el encabezado 'Generado por' está repetido")
+    if not is_date(found[0]):
+        raise ValueError(f"el encabezado tiene una fecha inválida: {found[0]!r}")
+    if parse_date(found[0]) > today + dt.timedelta(days=1):   # margen de zona horaria
+        raise ValueError(f"el encabezado está fechado en el futuro: {found[0]}")
+    return found[0]
+
+
+def cmd_catalog(today: dt.date, reference: dt.date | None, check: bool,
+                keep_agent_dates: bool) -> int:
+    """Genera CATALOG.md y catalog/agents.yaml, o con `check` comprueba sin escribir."""
+    problems = submodule_problems()
+    records = None
+    if not check:
+        try:
+            records = refresh_agent_dates(read_agent_dates(), today, keep_agent_dates)
+        except ValueError as exc:
+            problems.append(f"catalog/agents.yaml: {exc}")
+    items, rep, frontend = collect(today, records)
+    problems += [e for e in rep.errors if e not in problems]
+    if problems:
+        print(f"ERROR: {len(problems)} problema(s); "
+              + ("no se puede comprobar CATALOG.md:" if check else "no se escribe CATALOG.md:"))
+        for line in problems:
+            print(f"  - {line}")
+        return 1
+
+    path = ROOT / "CATALOG.md"
+    if not check:
+        path.write_text(render_catalog(items, today, frontend), encoding="utf-8")
+        (ROOT / "catalog" / "agents.yaml").write_text(render_agent_dates(records),
+                                                      encoding="utf-8")
+        print(f"CATALOG.md generado ({len(items)} elementos).")
+        return 0
+
+    outdated = "Regenera con 'python3 scripts/toolkit.py catalog'."
+    try:
+        current = path.read_text(encoding="utf-8")
+        header = catalog_header_date(current, dt.date.today())
+    except (OSError, ValueError) as exc:
+        print(f"CATALOG.md no es válido: {exc}. {outdated}")
+        return 1
+    # Los estados "por vencer/vencido" se calculan con la fecha del encabezado (o --today):
+    # así CI no falla solo porque cambió el día. Todo lo demás, encabezado incluido, debe
+    # ser idéntico a lo generado.
+    generated = render_catalog(items, reference or parse_date(header), frontend)
+    generated = HEADER_RE.sub(lambda m: m.group(0).replace(m.group(1), header), generated, count=1)
+    if generated.splitlines() == current.splitlines():
+        print("CATALOG.md en sincronía.")
+        return 0
+    print(f"CATALOG.md desactualizado. {outdated}")
+    return 1
+
+
 # --------------------------------------------------------------------------- CLI
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
@@ -903,6 +1087,8 @@ def main(argv=None) -> int:
     c = sub.add_parser("catalog", help="genera CATALOG.md")
     c.add_argument("--check", action="store_true",
                    help="comprueba si CATALOG.md está en sincronía sin escribirlo")
+    c.add_argument("--keep-agent-dates", action="store_true",
+                   help="no mueve `updated` de los agentes editados (cambios solo de formato)")
     e = sub.add_parser("external",
                        help="compara submódulos y recursos bajo demanda con upstream (usa red)")
     e.add_argument("--fail-if-behind", action="store_true",
@@ -917,36 +1103,9 @@ def main(argv=None) -> int:
         return cmd_external(args.fail_if_behind)
 
     today = args.today or dt.date.today()
-    items, rep, frontend = collect(today)
     if args.cmd == "catalog":
-        if rep.errors:
-            print(f"ERROR: {len(rep.errors)} errores de validación; no se escribe CATALOG.md. Corre 'validate'.")
-            return 1
-        path = ROOT / "CATALOG.md"
-        if args.check:
-            current = path.read_text(encoding="utf-8") if path.exists() else ""
-            # Compara con la fecha del encabezado: así los estados "por vencer/vencido"
-            # no hacen fallar CI solo porque cambió el día o la zona horaria.
-            check_today = args.today
-            if check_today is None:
-                m = re.search(
-                    r"^> Generado por `python3 scripts/toolkit\.py catalog` el \*\*(\d{4}-\d{2}-\d{2})\*\*\.",
-                    current, re.MULTILINE)
-                check_today = parse_date(m.group(1)) if m else today
-            generated = render_catalog(items, check_today, frontend)
-
-            def norm_dates(text: str) -> list[str]:
-                return [line for line in text.splitlines()
-                        if not line.startswith("> Generado por `python3 scripts/toolkit.py catalog` el ")]
-            if norm_dates(generated) == norm_dates(current):
-                print("CATALOG.md en sincronía.")
-                return 0
-            print("CATALOG.md desactualizado. Regenera con 'python3 scripts/toolkit.py catalog'.")
-            return 1
-        generated = render_catalog(items, today, frontend)
-        path.write_text(generated, encoding="utf-8")
-        print(f"CATALOG.md generado ({len(items)} elementos).")
-        return 0
+        return cmd_catalog(today, args.today, args.check, args.keep_agent_dates)
+    items, rep, _ = collect(today)
 
     for title, lines in (("ERRORES", rep.errors), ("AVISOS", rep.warnings),
                          ("VENCIDOS (review-by pasado)", rep.stale),

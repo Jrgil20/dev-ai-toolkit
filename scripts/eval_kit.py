@@ -4,14 +4,15 @@
 Subcomandos:
   validate   Valida evals/<skill>/: skill existente en skills/ o standalone/,
              triggers.yaml (conteos, frases no vacías y duplicados) y prompts.md.
-             `_template` (y cualquier carpeta que empiece por '_') se ignora.
+             `_template` (y cualquier carpeta que empiece por '_' o '.') se ignora.
   sheet      Imprime una hoja de ejecución para registrar disparo, trayectoria,
              resultado y notas, con recordatorio de ablación.
   list       Lista los skills que tienen evals.
   run        Circuito 1 (laptop): ejecuta cada caso contra el CLI `opencode`
              o `agy` en un cwd temporal y registra si el skill se activó. Lo
              lanza una persona; los tests usan CLIs falsos y nunca llaman
-             modelos.
+             modelos. Ctrl-C, SIGTERM, SIGHUP y el timeout terminan el CLI y
+             su grupo de procesos (no un hijo que cree otra sesión).
 
 Uso:
   python3 scripts/eval_kit.py validate [--root DIR] [--strict]
@@ -22,6 +23,12 @@ Uso:
                             [--out PATH] [--dry-run] [--json] [--fail-on-miss]
                             [--root DIR]
 
+Códigos de salida de `run`:
+  0      casos ejecutados (con --fail-on-miss: sin fallos ni errores)
+  1      --fail-on-miss con algún caso fallido o con error
+  2      uso inválido o todos los casos terminaron en error
+  128+N  interrumpido por la señal N (130 con Ctrl-C, 143 con SIGTERM)
+
 Requiere: Python 3.9+ y PyYAML (pip install pyyaml).
 """
 from __future__ import annotations
@@ -29,6 +36,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import math
 import os
 import re
 import shlex
@@ -38,6 +46,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -51,6 +60,7 @@ MIN_TRIGGERS = 3
 MIN_NOT_TRIGGERS = 2
 MIN_PROMPTS = 2
 DEFAULT_RUN_TIMEOUT = 120.0
+MAX_RUN_TIMEOUT = 86400.0
 RUNNERS = ("opencode", "agy")
 DEFAULT_RUNNER = "opencode"
 # Cada prompt de prompts.md es una sección de nivel 2 ("## ...").
@@ -87,7 +97,7 @@ def eval_dirs(root: Path) -> list[Path]:
     base = root / "evals"
     if not base.is_dir():
         return []
-    return sorted(p for p in base.iterdir() if p.is_dir() and not p.name.startswith("_"))
+    return sorted(p for p in base.iterdir() if p.is_dir() and not p.name.startswith(("_", ".")))
 
 
 def find_skill(root: Path, name: str) -> Path | None:
@@ -111,7 +121,7 @@ def load_triggers(path: Path, rep: Report) -> dict | None:
     except yaml.YAMLError as exc:
         rep.err(f"YAML inválido en triggers.yaml: {exc}")
         return None
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         rep.err(f"no se pudo leer triggers.yaml: {exc}")
         return None
     if not isinstance(data, dict):
@@ -470,8 +480,81 @@ def run_command(prompt: str, model: str | None,
     return cmd
 
 
-def run_case(skill: str, case_id: str, group: str, prompt: str,
-             model: str | None, timeout: float,
+class Interrupted(BaseException):
+    """Señal de terminación recibida mientras corren los casos."""
+
+    def __init__(self, signum: int):
+        super().__init__(signum)
+        self.signum = signum
+
+
+class SignalGuard:
+    """Convierte SIGINT/SIGTERM/SIGHUP en `Interrupted` para poder limpiar.
+
+    El CLI corre en su propia sesión, así que Ctrl-C no le llega: hay que terminarlo
+    aquí. `held()` aplaza la señal en los tramos que no deben quedar a medias
+    (crear el proceso sin guardarlo todavía, o limpiar).
+    """
+    NAMES = ("SIGINT", "SIGTERM", "SIGHUP")
+
+    def __init__(self):
+        self.pending: int | None = None
+        self.raised = False
+        self.depth = 0
+
+    def _handle(self, signum, _frame):
+        if self.pending is None:
+            self.pending = signum
+        self._deliver()
+
+    def _deliver(self):
+        if self.pending is not None and not self.raised and self.depth == 0:
+            self.raised = True
+            raise Interrupted(self.pending)
+
+    @contextmanager
+    def held(self):
+        self.depth += 1
+        try:
+            yield
+        finally:
+            self.depth -= 1
+        self._deliver()
+
+    @contextmanager
+    def installed(self):
+        previous = {}
+        for name in self.NAMES:
+            signum = getattr(signal, name, None)
+            # Una señal ya ignorada (nohup, segundo plano) sigue ignorada.
+            if signum is None or signal.getsignal(signum) in (signal.SIG_IGN, None):
+                continue
+            previous[signum] = signal.signal(signum, self._handle)
+        try:
+            yield
+        finally:
+            for signum, handler in previous.items():
+                signal.signal(signum, handler)
+
+
+def stop_group(proc: subprocess.Popen) -> None:
+    """Mata el grupo del CLI (pgid == pid por start_new_session) y suelta sus tuberías."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        pass
+    # Sin volver a leer: un descendiente en otra sesión puede retener la tubería.
+    for pipe in (proc.stdout, proc.stderr):
+        if pipe:
+            pipe.close()
+
+
+def run_case(guard: SignalGuard, skill: str, case_id: str, group: str,
+             prompt: str, model: str | None, timeout: float,
              runner: str = DEFAULT_RUNNER) -> CaseResult:
     cmd = run_command(prompt, model, runner, timeout)
     case_dir = tempfile.mkdtemp(prefix="eval-kit-")
@@ -483,22 +566,18 @@ def run_case(skill: str, case_id: str, group: str, prompt: str,
     invoked: set[str] = set()
     error: str | None = None
     proc_timeout = timeout + 15 if runner == "agy" else timeout
+    proc: subprocess.Popen | None = None
+    finished = False
     try:
-        proc = subprocess.Popen(cmd, cwd=case_dir, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, env=env,
-                                start_new_session=True)
+        with guard.held():
+            proc = subprocess.Popen(cmd, cwd=case_dir, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True,
+                                    encoding="utf-8", errors="replace", env=env,
+                                    start_new_session=True)
         try:
             out_text, err_text = proc.communicate(timeout=proc_timeout)
+            finished = True
         except subprocess.TimeoutExpired:
-            # Kill the whole process group so grandchildren do not survive the timeout.
-            try:
-                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
-            try:
-                proc.communicate(timeout=5)
-            except Exception:
-                pass
             error = f"timeout de {timeout:g}s"
         else:
             if runner == "agy":
@@ -522,7 +601,10 @@ def run_case(skill: str, case_id: str, group: str, prompt: str,
     except OSError as exc:
         error = f"no se pudo ejecutar {runner}: {exc}"
     finally:
-        shutil.rmtree(case_dir, ignore_errors=True)
+        with guard.held():
+            if proc is not None and not finished:
+                stop_group(proc)
+            shutil.rmtree(case_dir, ignore_errors=True)
     return CaseResult(case_id, group, prompt, sorted(invoked), error,
                       time.monotonic() - started)
 
@@ -671,6 +753,17 @@ def is_installed(skill: str, runner: str = DEFAULT_RUNNER) -> bool:
     return any(path.exists() for path in installed_paths(skill, runner))
 
 
+def timeout_seconds(value: str) -> float:
+    try:
+        seconds = float(value)
+    except ValueError:
+        seconds = math.nan
+    if not 0 < seconds <= MAX_RUN_TIMEOUT:   # nan e inf también caen aquí
+        raise argparse.ArgumentTypeError(
+            f"debe ser un número de segundos mayor que 0 y hasta {MAX_RUN_TIMEOUT:g}")
+    return seconds
+
+
 def cmd_run(root: Path, skill: str, model: str | None, which: str, timeout: float,
             out: str | None, dry_run: bool, json_out: bool,
             fail_on_miss: bool, runner: str = DEFAULT_RUNNER) -> int:
@@ -723,18 +816,35 @@ def cmd_run(root: Path, skill: str, model: str | None, which: str, timeout: floa
             print(f"[{case_id} {group}] {shlex.join(run_command(prompt, model, runner, timeout))}")
         return 0
 
-    results = [run_case(skill, case_id, group, prompt, model, timeout, runner)
-               for case_id, group, prompt in cases]
+    out_path = Path(out) if out and out != "-" else None
+    if out_path is not None:   # antes de gastar una sola llamada al modelo
+        try:
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            print(f"ERROR: --out no se puede escribir: {exc}", file=sys.stderr)
+            return 2
+        if out_path.is_dir():
+            print(f"ERROR: --out debe ser un archivo, no una carpeta: {out_path}",
+                  file=sys.stderr)
+            return 2
+
+    guard = SignalGuard()
+    try:
+        with guard.installed():
+            results = [run_case(guard, skill, case_id, group, prompt, model, timeout, runner)
+                       for case_id, group, prompt in cases]
+    except Interrupted as exc:
+        print(f"Interrumpido por {signal.Signals(exc.signum).name}: CLI terminado; "
+              "no se guardan resultados.", file=sys.stderr)
+        return 128 + exc.signum
 
     content = render_run_json(skill, model, results, install_warning, runner) if json_out \
         else render_run_markdown(skill, model, results, install_warning, runner)
     if out == "-":
         print(content, end="")
-    elif out:
-        path = Path(out)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-        print(f"Resultados guardados en {path}")
+    elif out_path is not None:
+        out_path.write_text(content, encoding="utf-8")
+        print(f"Resultados guardados en {out_path}")
     elif json_out:
         print(content, end="")
     else:
@@ -787,7 +897,7 @@ def main(argv=None) -> int:
     r.add_argument("--model", help="modelo que se pasa al runner")
     r.add_argument("--case", dest="case_filter", choices=("all", "must", "must-not"),
                    default="all", help="qué casos ejecutar (por defecto all)")
-    r.add_argument("--timeout", type=float, default=DEFAULT_RUN_TIMEOUT,
+    r.add_argument("--timeout", type=timeout_seconds, default=DEFAULT_RUN_TIMEOUT,
                    help=f"segundos por caso (por defecto {DEFAULT_RUN_TIMEOUT:g})")
     r.add_argument("--out", help="ruta del reporte; '-' para stdout; por defecto "
                                  "evals/<skill>/runs/<fecha>.md")

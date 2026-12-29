@@ -19,23 +19,27 @@ La cobertura de código (*code coverage*) solo mide **ejecución**; el *mutation
 
 ```text
 detectados = Killed + Timeout
-total_evaluables = detectados + Survived + NoCoverage
+total_evaluables = detectados + Survived + NoCoverage + Pending
 mutation_score = (detectados / total_evaluables) * 100
 ```
 
-Los estados `CompileError`, `RuntimeError`, `Ignored` y `Pending` no se cuentan como mutantes sobrevivientes.
+Los estados `CompileError`, `RuntimeError` e `Ignored` no entran en el cálculo. `Pending` indica una corrida sin terminar: `scripts/survivors-report.py` lo cuenta como no detectado, avisa que el reporte está incompleto y, con `--min-score`, sale con 1 sea cual sea el umbral. Por eso su score puede ser menor que el que muestra Stryker para el mismo reporte.
 
 ## Proceso (orden fijo)
 
 1. **Acotar el alcance.** Nunca ejecutes mutación sobre todo el repositorio en desarrollo diario. Limita la corrida al diff contra la rama base o al dominio crítico (pagos, cálculos, permisos, reglas de negocio) usando `--include <regex>`.
-2. **Detectar herramienta y preparar el comando.** Ejecuta `scripts/mutation-scope.sh` para obtener los archivos de producción modificados (excluyendo archivos de test) y el comando exacto para el stack del proyecto:
+2. **Detectar herramienta y preparar el comando.** Ejecuta `scripts/mutation-scope.sh` para obtener los archivos de producción modificados (excluyendo archivos de test) y el comando exacto para el stack del proyecto (sustituye `/ruta/a/mutation-testing` por la ruta real de este skill):
    ```bash
-   bash "$SKILL_DIR/scripts/mutation-scope.sh --base origin/main
-   bash "$SKILL_DIR/scripts/mutation-scope.sh --include 'pagos|auth|permisos' --run
+   SKILL_DIR="/ruta/a/mutation-testing"  # carpeta que contiene este SKILL.md
+   bash "$SKILL_DIR/scripts/mutation-scope.sh" --base origin/main
+   bash "$SKILL_DIR/scripts/mutation-scope.sh" --include 'pagos|auth|permisos' --run
    ```
+   - `--run` solo ejecuta Stryker, PIT con Maven y cargo-mutants. Con mutmut y Gradle sale con 2, porque no se pueden acotar desde la línea de comandos.
+   - Con cargo-mutants, `--run` incluye los archivos sin `git add` y usa rutas relativas a la raíz del workspace de Cargo, sin modificar tu índice de git. Si no puede generar el diff, sale con 2 y no ejecuta nada.
 3. **Extraer reporte de sobrevivientes.** Si la herramienta genera un reporte JSON en el esquema estándar `mutation-testing-elements` (como StrykerJS), procesa el archivo con `scripts/survivors-report.py`:
    ```bash
-   python3 skills/mutation-testing/scripts/survivors-report.py reports/mutation/mutation.json --min-score 80
+   SKILL_DIR="/ruta/a/mutation-testing"  # carpeta que contiene este SKILL.md
+   python3 "$SKILL_DIR/scripts/survivors-report.py" reports/mutation/mutation.json --min-score 80
    ```
 4. **Entregar los sobrevivientes al agente como entrada.** Pasa la tabla de sobrevivientes y el bloque de instrucciones al agente implementador con dos restricciones no negociables:
    - Escribir o fortalecer tests que maten los mutantes listados verificando comportamiento del contrato.
@@ -100,4 +104,4 @@ Los estados `CompileError`, `RuntimeError`, `Ignored` y `Pending` no se cuentan 
 
 ## Rutas de scripts
 
-En los ejemplos, `SKILL_DIR` es la carpeta donde está instalado este skill (por ejemplo `~/.claude/skills/<nombre>` o `skills/<nombre>` en este repo).
+`SKILL_DIR` es la carpeta que contiene este `SKILL.md` (por ejemplo `~/.claude/skills/mutation-testing`, o `skills/mutation-testing` en este repo). Defínela en la primera línea de cada comando: cada uno se ejecuta en un shell nuevo.

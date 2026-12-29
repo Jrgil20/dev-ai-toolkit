@@ -4,12 +4,15 @@ Referencia operativa de comandos y configuraciones para reforzar decisiones en l
 
 ## 1. Semgrep (invariantes custom multi-lenguaje)
 
+Sustituye `SKILL_DIR` por la ruta real del skill:
+
 ```bash
+SKILL_DIR="/ruta/a/architecture-fitness-functions"  # carpeta que contiene SKILL.md
 # Probar las reglas contra sus fixtures emparejados (ruleid: / ok:)
-semgrep --test skills/architecture-fitness-functions/assets/semgrep
+semgrep --test "$SKILL_DIR/assets/semgrep"
 
 # Ejecutar en CI bloqueando el build ante cualquier hallazgo
-semgrep --config skills/architecture-fitness-functions/assets/semgrep --error src/
+semgrep --config "$SKILL_DIR/assets/semgrep" --error src/
 ```
 
 Notas prácticas:

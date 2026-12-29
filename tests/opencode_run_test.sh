@@ -173,6 +173,65 @@ run -- -w fix-auth --gate "true" "hi"
 check "--gate with -w exits 64" [ "$CODE" -eq 64 ]
 check "--gate with -w explains the risk" grep -qF "cannot be combined" <<<"$ERR"
 
+# --gate runs with pipefail: a failing check piped into another command must fail.
+for gate in "false | tee /dev/null" "false | cat" "exit 3 | cat | cat"; do
+  run -- --gate "$gate" "hi"
+  check "pipefail gate '$gate' exits 68" [ "$CODE" -eq 68 ]
+  check "pipefail gate '$gate' is not PASSED" test "${ERR/gate PASSED/}" = "$ERR"
+  run -- --dir "$WORK/repo" --gate "$gate" "hi"
+  check "pipefail gate '$gate' with --dir exits 68" [ "$CODE" -eq 68 ]
+done
+run -- --gate "echo ok | cat" "hi"
+check "passing pipeline gate exits 0" [ "$CODE" -eq 0 ]
+run -- --gate "" "hi"
+check "empty --gate exits 64" [ "$CODE" -eq 64 ]
+run -- --gate= "hi"
+check "empty --gate= exits 64" [ "$CODE" -eq 64 ]
+
+# Every spelling of -w is rejected with --gate, and opencode never starts.
+for spelling in "-w" "--worktree" "--worktree=s" "-w=s" "-ws" "-cw" "-cws" "-cw=s" "-sw" "-xw" "-w=" "-wfix-auth"; do
+  run -- --gate "true" "$spelling" "hi"
+  check "--gate with $spelling exits 64" [ "$CODE" -eq 64 ]
+  check "--gate with $spelling does not run opencode" [ -z "$OUT" ]
+  run -- "hi" "$spelling" --gate=true
+  check "--gate=... after $spelling exits 64" [ "$CODE" -eq 64 ]
+done
+run -- -cw s --gate "true" "hi"
+check "--gate with '-cw s' exits 64" [ "$CODE" -eq 64 ]
+
+# Values of other options are not mistaken for -w.
+accepted() {  # accepted <description> <args...>: the gate runs and the arguments arrive unchanged
+  local desc="$1"; shift
+  run -- --no-archive -m p/x --gate "true" "$@"
+  check "gate allowed: $desc" [ "$CODE" -eq 0 ]
+  check "arguments unchanged: $desc" grep -qxF -- "ARGS: run -m p/x $*" <<<"$OUT"
+}
+accepted "-s with value w" -s w hi
+accepted "-s with value -w" -s -w hi
+accepted "attached session id" -sses_window hi
+accepted "attached session id with =" -s=window hi
+accepted "attached file" -fsrc/window.ts hi
+accepted "file named w" -f w hi
+accepted "title starting with w" --title window hi
+accepted "title with = and dash" --title=-ws hi
+accepted "group ending in -s takes the next value" -cs -w hi
+accepted "prompt after --" -- "-w is broken"
+accepted "prompt that mentions -w" "fix the -w flag"
+accepted "dash list prompt" "- review window"
+run -- --gate "true" -mopencode/window "hi"
+check "attached model value is not -w" [ "$CODE" -eq 0 ]
+check "attached model value suppresses the default model" grep -qxF -- "ARGS: run --archived -mopencode/window hi" <<<"$OUT"
+
+# An ambiguous spelling never counts as isolation for --auto; a clear one does.
+for spelling in "-w=s" "-ws" "-sw" "-cw"; do
+  run -- --auto "$spelling" "hi"
+  check "--auto with $spelling exits 64" [ "$CODE" -eq 64 ]
+done
+run -- --auto --worktree=s "hi"
+check "--auto with --worktree=s exits 0" [ "$CODE" -eq 0 ]
+run -- -cw s "hi"
+check "-cw without gate: continues the session (no --archived)" grep -qxF -- "ARGS: run -m opencode-go/deepseek-v4.1-flash -cw s hi" <<<"$OUT"
+
 # Timeout kills hung opencode (skip with OPENCODE_TEST_FAST=1).
 if [ "${OPENCODE_TEST_FAST:-0}" != 1 ]; then
   run OPENCODE_HARD_TIMEOUT=11 STUB_SLEEP=30 -- "hi"

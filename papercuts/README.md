@@ -25,7 +25,9 @@ bash skills/log-papercut/scripts/papercut.sh \
   --agent claude-code
 ```
 
-`--skill` es la herramienta afectada, no el proyecto donde ocurrió. `--title` describe un hecho observable. El reporte nace en estado `open`.
+`--skill` es la herramienta afectada, no el proyecto donde ocurrió. `--title` describe un hecho observable. El reporte nace en estado `open`. `--goal` (opcional) describe qué intentabas lograr; sin él, se repite el título.
+
+Si ya hay un reporte `open` o `triaged` del mismo skill con el mismo título, el script no crea otro: sale con 1 y muestra cuál es. Usa `--allow-duplicate` solo si es de verdad un caso distinto.
 
 ## Loop de triage
 

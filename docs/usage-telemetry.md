@@ -118,6 +118,10 @@ hooks de post-herramienta sirve; solo cambia el archivo de configuración y el v
 | Gemini CLI | hooks de la CLI, mismo comando | `gemini-cli` |
 | Sin hooks | alias o llamada manual al terminar la sesión | el que elijas |
 
+`--source` admite hasta 40 letras, números, `.`, `_` o `-`. Con otro valor, `log` a mano sale con 2,
+pero el hook no registra nada y sale con 0: nunca debe interrumpir al agente. Un skill de plugin
+(`plugin:skill`) se guarda solo como `skill`, así que cuenta junto con uno propio del mismo nombre.
+
 Si el agente no entrega el nombre del skill en el JSON, no adaptes el hook a ciegas:
 registra a mano con `log --skill NAME --trigger manual --source <agente>` o desde un
 wrapper propio que conozca el nombre. El script no adivina.

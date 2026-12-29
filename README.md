@@ -35,6 +35,7 @@ dev-ai-toolkit/
 │   ├── usage-telemetry.md           # hook de telemetría local de uso (sin prompts ni contenido)
 │   └── audits/                      # informes de auditoría con modelo y fecha (p. ej. 2026-12-28, Claude Opus 5.6)
 ├── catalog/
+│   ├── agents.yaml                  # fechas y hash de los subagentes (lo escribe toolkit.py catalog)
 │   ├── community.yaml               # paquetes de la comunidad: commit, fecha verificada, instalación
 │   └── frontend-anti-slop.yaml      # recursos anti-slop UI: solo metadata, instalación bajo demanda
 ├── evals/                           # casos de activación + prompts reales por skill
@@ -109,7 +110,7 @@ Cuatro señales deterministas para que un skill no se degrade en silencio. Salvo
 
 | Herramienta | Comando | Qué responde |
 |---|---|---|
-| Linter de diseño | `python3 scripts/skill_lint.py [--strict]` | ¿La `description` dispara?, ¿tiene recuperación de errores y límites?, ¿embebe un `.mcp.json`? |
+| Linter de diseño | `python3 scripts/skill_lint.py [--strict]` | ¿La `description` dispara?, ¿tiene recuperación de errores y límites?, ¿embebe un `.mcp.json`?, ¿se pueden ejecutar sus comandos con `SKILL_DIR`? |
 | Evals | `python3 scripts/eval_kit.py validate --strict` · `sheet <skill>` | ¿Se activa con las frases correctas y no con las adyacentes? ¿Qué prompts reales lo prueban? |
 | Uso local | `python3 scripts/skill_usage.py report` | ¿Qué skills se usan, cuáles nunca y cuáles son candidatos a retiro? |
 | Papercuts | `skills/log-papercut` | ¿Dónde falló una herramienta y qué la arreglaría? |
@@ -285,6 +286,6 @@ Para forzar un skill en Claude Code: `/code-review`, `/test-strategy`, etc. Para
 ## Convenciones de frontmatter
 
 - Skills: `name`, `description` (estándar), `metadata` (fechas, todas las claves como strings). Opcionales del spec: `license`, `compatibility`, `allowed-tools`. En Claude Code: `disable-model-invocation: true` para skills con efectos secundarios que solo deban dispararse a mano.
-- Agentes (Claude Code): `name`, `description`, `tools`, `model` (`haiku`/`inherit`), `skills` (precargados). Sus fechas salen del historial git.
+- Agentes (Claude Code): `name`, `description`, `tools`, `model` (`haiku`/`inherit`), `skills` (precargados). Sus fechas viven en `catalog/agents.yaml`, que mantiene `toolkit.py catalog`.
 
 Documentación oficial: https://code.claude.com/docs/en/features-overview · https://agentskills.io/specification

@@ -27,7 +27,18 @@ Perform deep-dive security audits and direct code remediation on software projec
 
 ### Step 1: Execute Static Reconnaissance and Dependency Audit
 
-Begin by inspecting the project structure, environment configurations, and dependency manifests. When operating in a local Linux environment or reviewing repository files, run or instruct the user to run `scripts/recon_audit.sh` to extract high-risk signals.
+Begin by inspecting the project structure, environment configurations, and dependency manifests. When operating in a local Linux environment or reviewing repository files, run or instruct the user to run `scripts/recon_audit.sh` to extract high-risk signals. Replace `/path/to/ai-first-security-auditor` with the real path of this skill:
+
+```bash
+SKILL_DIR="/path/to/ai-first-security-auditor"  # folder that contains this SKILL.md
+bash "$SKILL_DIR/scripts/recon_audit.sh" /path/to/project
+```
+
+Read its output with these rules:
+
+- Findings are `file:line:NAME=***` or `file:line:<type>`. The script never prints source text, so open the file to judge each finding, and do not copy secret values into the report.
+- Exit `0` means every check finished, not that the project is clean. Exit `2` means at least one check could not finish (marked `[!]`); findings from that check are still listed, but it is not a pass.
+- The dependency check needs `npm` and `node`, and a `package-lock.json` or `npm-shrinkwrap.json`. It accepts only a well-formed `npm audit --json` report that agrees with npm's exit code; anything else is an incomplete check. Set `RECON_SKIP_NPM_AUDIT=1` to skip it.
 
 Focus reconnaissance on four primary failure modes of AI-assisted generation:
 

@@ -18,9 +18,10 @@ Si el mismo agente, en la misma sesión y con el mismo prompt, escribe la implem
 ## Proceso (orden fijo)
 
 1. **El humano define el contrato.** Antes de generar implementación, documenta el contrato ejecutable usando la plantilla de `references/contract-template.md` (esquemas OpenAPI/Zod/tipos, invariantes, casos borde y criterios de aceptación).
-2. **El humano bloquea el oráculo.** Registra los hashes SHA-256 del contrato y de los tests de aceptación/contrato con `scripts/oracle-lock.sh`:
+2. **El humano bloquea el oráculo.** Registra los hashes SHA-256 del contrato y de los tests de aceptación/contrato con `scripts/oracle-lock.sh` (sustituye `/ruta/a/adversarial-verification` por la ruta real de este skill):
    ```bash
-   bash "$SKILL_DIR/scripts/oracle-lock.sh lock specs/orders.md tests/contracts/
+   SKILL_DIR="/ruta/a/adversarial-verification"  # carpeta que contiene este SKILL.md
+   bash "$SKILL_DIR/scripts/oracle-lock.sh" lock specs/orders.md tests/contracts/
    ```
 3. **Agente A (Implementador) escribe la solución.** Trabaja únicamente para cumplir el contrato y los tests bloqueados. **Tiene prohibido modificar cualquier archivo incluido en `.oracle-lock`.**
 4. **Agente B (Falsificador) ataca en contexto limpio.** Inicia una sesión nueva sin acceso al razonamiento, transcript ni tests unitarios escritos por A:
@@ -37,7 +38,11 @@ Si el mismo agente, en la misma sesión y con el mismo prompt, escribe la implem
    - **Defecto real en la implementación:** devuelve el test fallido al Agente A para que corrija el código de producción sin tocar el test.
    - **Ambigüedad en el contrato:** el humano decide el comportamiento esperado, actualiza el contrato y vuelve a ejecutar `oracle-lock.sh lock`.
 7. **Verificación automática en CI y gobernanza.**
-   - Ejecuta `bash "$SKILL_DIR/scripts/oracle-lock.sh verify` en la **Capa 1** del pipeline para fallar inmediatamente si algún archivo bloqueado fue alterado, eliminado o agregado sin autorización.
+   - Ejecuta `verify` en la **Capa 1** del pipeline para fallar inmediatamente si algún archivo bloqueado fue alterado, eliminado o agregado sin autorización. También falla (código 2) si el manifiesto está vacío o su primera línea no es la cabecera `# oracle-lock v1`:
+     ```bash
+     SKILL_DIR="/ruta/a/adversarial-verification"  # carpeta que contiene este SKILL.md
+     bash "$SKILL_DIR/scripts/oracle-lock.sh" verify
+     ```
    - Complementa el bloqueo en GitHub protegiendo las rutas de contratos y tests de aceptación con `.github/CODEOWNERS` para exigir aprobación humana ante cualquier cambio en el oráculo.
 
 ## Reglas no negociables del bloqueo de oráculo
@@ -77,4 +82,4 @@ Si el mismo agente, en la misma sesión y con el mismo prompt, escribe la implem
 
 ## Rutas de scripts
 
-En los ejemplos, `SKILL_DIR` es la carpeta donde está instalado este skill (por ejemplo `~/.claude/skills/<nombre>` o `skills/<nombre>` en este repo).
+`SKILL_DIR` es la carpeta que contiene este `SKILL.md` (por ejemplo `~/.claude/skills/adversarial-verification`, o `skills/adversarial-verification` en este repo). Defínela en la primera línea de cada comando: cada uno se ejecuta en un shell nuevo.

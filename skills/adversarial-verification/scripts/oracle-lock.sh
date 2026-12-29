@@ -179,11 +179,11 @@ case "$CMD" in
 
     while IFS= read -r line || [[ -n "$line" ]]; do
       lineno=$((lineno + 1))
-      [[ -z "$line" ]] && continue
       if (( lineno == 1 )) && [[ "$line" != "# oracle-lock v1" ]]; then
         echo "Error: manifiesto inválido: falta la cabecera '# oracle-lock v1' en '$LOCK_FILE'." >&2
         exit 2
       fi
+      [[ -z "$line" ]] && continue
       if [[ "$line" == "# dir: "* ]]; then
         LOCKED_DIRS+=("${line#\# dir: }")
         continue

@@ -41,21 +41,38 @@ Ver comandos concretos por capa y stack en `references/layer-catalog.md` y una c
 
 ## Proceso (orden fijo)
 
+En los bloques de comandos, sustituye el valor de `SKILL_DIR` por la ruta real de la carpeta que contiene este `SKILL.md` (ruta absoluta: `~` no se expande entre comillas). Cada bloque la define porque cada comando se ejecuta en un shell nuevo.
+
 1. **Configurar `verify-pipeline.conf` en la raíz del proyecto.** Define cada check con formato `<capa> | <nombre> | <comando>` (capas `1` a `4`), partiendo de `assets/verify-pipeline.conf.example`.
 2. **Bucle de autocorrección del agente durante desarrollo.**
    - Tras cada edición significativa, el agente corre solo Capa 1:
      ```bash
-     bash "$SKILL_DIR/scripts/verify-pipeline.sh --max-layer 1
+     SKILL_DIR="/ruta/a/anti-slop-pipeline"  # carpeta que contiene este SKILL.md
+     bash "$SKILL_DIR/scripts/verify-pipeline.sh" --max-layer 1
      ```
    - En cambios rutinarios, ejecuta Capa 1 al 100 % y muestreo estocástico auditable en capas ≥ 2 para evitar complacencia y ahorro de tiempo:
      ```bash
-     bash "$SKILL_DIR/scripts/verify-pipeline.sh --sample 50 --log .verify-history.tsv
+     SKILL_DIR="/ruta/a/anti-slop-pipeline"  # carpeta que contiene este SKILL.md
+     bash "$SKILL_DIR/scripts/verify-pipeline.sh" --sample 50 --log .verify-history.tsv
      ```
    - En dominio crítico (`auth`, `pagos`, `permisos`, contratos públicos) y en CI de PR, corre el pipeline al 100 % sin muestreo:
      ```bash
-     bash "$SKILL_DIR/scripts/verify-pipeline.sh --log .verify-history.tsv
+     SKILL_DIR="/ruta/a/anti-slop-pipeline"  # carpeta que contiene este SKILL.md
+     bash "$SKILL_DIR/scripts/verify-pipeline.sh" --log .verify-history.tsv
      ```
    - **Regla no negociable:** el agente nunca edita `verify-pipeline.conf`, baja umbrales ni modifica archivos bloqueados en `.oracle-lock` para obtener verde.
+3. **Ejecutar análisis de impacto fuera del diff (Capa 2).** Cuando no hay una herramienta externa de grafo en CI:
+   - Lista los símbolos públicos/exportados modificados en el diff (`git diff origin/main...HEAD`).
+   - Busca todos sus *callers* fuera de los archivos del diff con `grep`/`rg`.
+   - Revisa cada *caller* afectado buscando contratos rotos, manejo silencioso de errores o cambios de semántica usando `code-review`.
+4. **Conectar puntos de ejecución.**
+   - **Git `pre-commit`:** Capa 1 (`--max-layer 1`).
+   - **Git `pre-push`:** Capas 1 a 3 (`--max-layer 3`).
+   - **CI (Pull Request):** Capas 1 a 4 completas.
+5. **Revisión humana enfocada al oráculo.** Una vez que el embudo pasa en verde, la revisión humana se concentra exclusivamente en dos preguntas:
+   1. **¿Es este el cambio correcto de negocio?**
+   2. **¿Los contratos y propiedades reflejan exactamente lo que se pidió?**
+6. **Adoptar con efecto trinquete (*ratchet*).** No montes las 4 capas de golpe en un repo heredado; sigue el plan progresivo de la semana 1 en `references/adoption-ratchet.md`.
 
 ## Plantilla de salida
 
@@ -83,7 +100,11 @@ Ver comandos concretos por capa y stack en `references/layer-catalog.md` y una c
 
 ## Rutas de scripts
 
-En los ejemplos, `SKILL_DIR` es la carpeta donde está instalado este skill (por ejemplo `~/.claude/skills/<nombre>` o `skills/<nombre>` en este repo).
+`verify-pipeline.sh` exporta `SKILLS_DIR`, la carpeta que contiene este skill y sus vecinos, para que `verify-pipeline.conf` llame a sus scripts sin rutas fijas: `bash "$SKILLS_DIR/mutation-testing/scripts/mutation-scope.sh"`. Si los skills están en otro sitio (por ejemplo, en CI), define `SKILLS_DIR` antes de ejecutarlo. Si un script no existe, su check falla.
+
+## Mutación según la herramienta
+
+`mutation-scope.sh --run` acota al diff con Stryker, Maven y cargo-mutants. mutmut y Gradle no aceptan ese alcance por línea de comandos y el script sale con 2 si hay cambios. Para ellos, `assets/verify-pipeline.conf.example` trae una alternativa: `mutmut-gate.py`, que exige un score mínimo sobre las estadísticas de mutmut, o PITest con `mutationThreshold`. Deja activa una sola línea.
 
 ## Muestreo estocástico anti-complacencia (Ley de Goodhart)
 
@@ -93,15 +114,3 @@ Si el agente implementador conoce de antemano exactamente qué checks fijos se e
 - **Muestreo auditable en capas ≥ 2 (`--sample` + `--seed`):** en corridas locales rutinarias, `verify-pipeline.sh --sample 50` selecciona al azar al menos un check por capa ≥ 2 e imprime `SEED: <valor>` para que cualquier fallo sorpresa sea 100 % reproducible con `--sample 50 --seed <valor>`.
 - **Oráculos *holdout*:** ejecuta auditorías adversariales o suites de muestreo *después* de que el implementador declare "listo", sin exponer esos tests durante la implementación.
 - **Exhaustividad obligatoria:** cambios en dominio crítico y CI de PR corren al 100 % sin `--sample`.
-3. **Ejecutar análisis de impacto fuera del diff (Capa 2).** Cuando no hay una herramienta externa de grafo en CI:
-   - Lista los símbolos públicos/exportados modificados en el diff (`git diff origin/main...HEAD`).
-   - Busca todos sus *callers* fuera de los archivos del diff con `grep`/`rg`.
-   - Revisa cada *caller* afectado buscando contratos rotos, manejo silencioso de errores o cambios de semántica usando `code-review`.
-4. **Conectar puntos de ejecución.**
-   - **Git `pre-commit`:** Capa 1 (`--max-layer 1`).
-   - **Git `pre-push`:** Capas 1 a 3 (`--max-layer 3`).
-   - **CI (Pull Request):** Capas 1 a 4 completas.
-5. **Revisión humana enfocada al oráculo.** Una vez que el embudo pasa en verde, la revisión humana se concentra exclusivamente en dos preguntas:
-   1. **¿Es este el cambio correcto de negocio?**
-   2. **¿Los contratos y propiedades reflejan exactamente lo que se pidió?**
-6. **Adoptar con efecto trinquete (*ratchet*).** No montes las 4 capas de golpe en un repo heredado; sigue el plan progresivo de la semana 1 en `references/adoption-ratchet.md`.

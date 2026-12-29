@@ -36,4 +36,9 @@ fecha,id,detectado_por,capa,descripcion,regla_agregada
 
 - Guarda el archivo en el repositorio (p. ej. `docs/escape-ledger.csv`).
 - Nunca borres filas históricas; al convertir un hallazgo humano en regla, cambia únicamente `regla_agregada` de `no` a `si`.
-- Ejecuta `bash skills/verification-metrics/scripts/catch-rate.sh docs/escape-ledger.csv` en cada cierre de sprint o mes.
+- En cada cierre de sprint o mes, ejecuta (sustituye `SKILL_DIR` por la ruta real del skill):
+
+  ```bash
+  SKILL_DIR="/ruta/a/verification-metrics"  # carpeta que contiene SKILL.md
+  bash "$SKILL_DIR/scripts/catch-rate.sh" docs/escape-ledger.csv
+  ```

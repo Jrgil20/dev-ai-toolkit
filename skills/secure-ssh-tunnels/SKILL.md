@@ -23,7 +23,7 @@ This skill provides hardened, deterministic procedures for establishing encrypte
 
 ## 1. Core Security & Reliability Principles
 
-1. **Strict Loopback Binding**: Always bind forwarded ports explicitly to `127.0.0.1` on both ends, e.g. `-L 127.0.0.1:8080:127.0.0.1:8080`. Bare forms like `-L 8080:localhost:8080` or `-L 8080:127.0.0.1:8080` leave the local bind interface implicit (often `0.0.0.0`/`::`) and may expose unauthenticated inference endpoints to the local network.
+1. **Strict Loopback Binding**: Always bind forwarded ports explicitly to `127.0.0.1` on both ends, e.g. `-L 127.0.0.1:8080:127.0.0.1:8080`. Bare forms like `-L 8080:localhost:8080` or `-L 8080:127.0.0.1:8080` leave the local bind interface to configuration: OpenSSH uses loopback by default, but `GatewayPorts yes` or `-g` makes them listen on every interface and may expose unauthenticated inference endpoints to the local network.
 2. **Non-Interactive Flag (`-N`)**: Prevent shell execution or command running when the session exists only to route traffic.
 3. **Fail-Fast Detection (`ExitOnForwardFailure yes`)**: Ensure the SSH process terminates immediately with an error code if the local or remote port cannot be bound.
 4. **Active Keepalive**: Prevent idle state firewalls and router NAT timeouts from dropping connections:
@@ -76,7 +76,10 @@ When a tunnel fails to bind with `bind [127.0.0.1]:8080: Address already in use`
 lsof -i :8080
 # or: ss -tulpn | grep 8080
 
-# 2. Terminate zombie SSH tunnels holding the port:
-fuser -k 8080/tcp
+# 2. Only if that process is your own ssh tunnel, stop it by the PID shown above:
+ps -p <PID> -o pid,user,args
+kill <PID>
 ```
+Do not use `fuser -k 8080/tcp`: it kills whatever holds the port, even an unrelated service.
+
 For advanced debugging and socket teardown, see: [SSH Tunnel Troubleshooting](./references/troubleshooting.md)

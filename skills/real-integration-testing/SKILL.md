@@ -26,10 +26,11 @@ Los agentes de IA tienden a sobre-mockear todas las dependencias: terminan proba
 
 ## Proceso (orden fijo)
 
-1. **Auditar el nivel actual de mocks.** Ejecuta `scripts/mock-audit.sh` sobre el diff o el repositorio para identificar archivos marcados como `MOCK-HEAVY`:
+1. **Auditar el nivel actual de mocks.** Ejecuta `scripts/mock-audit.sh` sobre el diff o el repositorio para identificar archivos marcados como `MOCK-HEAVY` (sustituye `SKILL_DIR` por la ruta real de este skill):
    ```bash
-   bash "$SKILL_DIR/scripts/mock-audit.sh --base origin/main
-   bash "$SKILL_DIR/scripts/mock-audit.sh --strict --max-mocks 5
+   SKILL_DIR="/ruta/a/real-integration-testing"  # carpeta que contiene este SKILL.md
+   bash "$SKILL_DIR/scripts/mock-audit.sh" --base origin/main
+   bash "$SKILL_DIR/scripts/mock-audit.sh" --strict --max-mocks 5
    ```
 2. **Levantar infraestructura real con Testcontainers.** Configura un contenedor real por tecnología (PostgreSQL, Redis, Kafka, RabbitMQ) siguiendo `references/testcontainers-by-stack.md`:
    - **TypeScript / Node.js:** `@testcontainers/postgresql` (`PostgreSqlContainer`, `getConnectionUri()`, `.withReuse()`).
@@ -77,4 +78,4 @@ Los agentes de IA tienden a sobre-mockear todas las dependencias: terminan proba
 
 ## Rutas de scripts
 
-En los ejemplos, `SKILL_DIR` es la carpeta donde está instalado este skill (por ejemplo `~/.claude/skills/<nombre>` o `skills/<nombre>` en este repo).
+`SKILL_DIR` es la carpeta que contiene este `SKILL.md`: sustituye su valor por la ruta absoluta real (`~` no se expande entre comillas). Cada bloque la define porque cada comando se ejecuta en un shell nuevo.

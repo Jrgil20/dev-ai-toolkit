@@ -128,5 +128,47 @@ run_py "$WORK/null_line.json"
 check "line=null: sale 0 sin excepción" test "$CODE" -eq 0
 check "line=null: muestra src/a.ts:0" contains "$OUT" 'src/a.ts:0'
 
+# --- Pending: un reporte a medias no llega a 100 % ni cumple un umbral
+mutants() {  # mutants <salida> <estado...>
+  local out="$1" sep="" status; shift
+  { printf '{"files":{"a.ts":{"mutants":['
+    for status in "$@"; do printf '%s{"status":"%s"}' "$sep" "$status"; sep=","; done
+    printf ']}}}'; } > "$out"
+}
+mutants "$WORK/pending.json" Killed Pending
+run_py "$WORK/pending.json" --min-score 100
+check "Pending: --min-score 100 sale 1" test "$CODE" -eq 1
+check "Pending: cuenta como no detectado" contains "$OUT" "50.0% (1/2 detectados)"
+check "Pending: avisa que el reporte está incompleto" contains "$OUT" "Reporte incompleto"
+check "Pending: explica el fallo" contains "$ERR" "1 mutante(s) Pending"
+run_py "$WORK/pending.json" --min-score 10
+check "Pending: tampoco cumple un umbral bajo" test "$CODE" -eq 1
+run_py "$WORK/pending.json"
+check "Pending sin umbral: sale 0 y muestra el aviso" contains "$CODE $OUT" "Reporte incompleto"
+check "Pending sin umbral: sale 0" test "$CODE" -eq 0
+mutants "$WORK/only-pending.json" Pending
+run_py "$WORK/only-pending.json" --min-score 0
+check "solo Pending: sale 1 aun con umbral 0" test "$CODE" -eq 1
+KILLED=(); for ((i = 0; i < 2999; i++)); do KILLED+=(Killed); done
+mutants "$WORK/almost.json" "${KILLED[@]}" Pending
+run_py "$WORK/almost.json"
+check "Pending: el redondeo no muestra 100 %" lacks "$OUT" "100.0%"
+mutants "$WORK/done.json" Killed Timeout Ignored CompileError
+run_py "$WORK/done.json" --min-score 100
+check "sin Pending: 100 % sigue saliendo 0" test "$CODE" -eq 0
+check "sin Pending: muestra 100 %" contains "$OUT" "100.0% (2/2 detectados)"
+
+# --- Entrada ilegible: error de uso (2), no «umbral no cumplido» (1)
+printf '{"files":{"a\xf1o.ts":{"mutants":[]}}}' > "$WORK/latin1.json"
+run_py "$WORK/latin1.json" --min-score 80
+check "JSON no UTF-8: sale 2" test "$CODE" -eq 2
+check "JSON no UTF-8: sin traza" lacks "$ERR" "Traceback"
+printf '\xff\xfe{\x00}\x00' > "$WORK/utf16.json"
+run_py "$WORK/utf16.json"
+check "JSON UTF-16: sale 2" test "$CODE" -eq 2
+head -c 200000 /dev/zero | tr '\0' '[' > "$WORK/deep.json"
+run_py "$WORK/deep.json"
+check "JSON con anidamiento extremo: sale 2" test "$CODE" -eq 2
+
 echo "survivors_report_test: $passed passed, $failed failed"
 (( failed == 0 ))

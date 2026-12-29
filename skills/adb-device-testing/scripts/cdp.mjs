@@ -7,9 +7,11 @@
 //   node cdp.mjs eval '<expresión JS>'         # evalúa en la página y imprime el resultado como JSON
 //   node cdp.mjs shot <archivo.png>            # captura de la página
 //   node cdp.mjs console <segundos>            # imprime console.* y excepciones durante N segundos
-//   node cdp.mjs close                         # cierra las pestañas elegidas
+//   node cdp.mjs close --match <texto> | --all  # cierra las pestañas que coinciden, o todas
 //
-// Opciones: --port 9222  --match <texto de la URL>  (sin --match se usa la primera pestaña de tipo page)
+// Opciones: --port 9222  --match <texto de la URL>  --timeout 15 (segundos por respuesta)
+// Sin --match se usa la primera pestaña de tipo page, salvo en `close`, que exige --match o --all.
+// Sale 1 si la pestaña no responde a tiempo, se corta la conexión o el teléfono rechaza la orden.
 import { writeFileSync } from "node:fs";
 
 if (typeof WebSocket === "undefined") {
@@ -25,30 +27,53 @@ const opt = (name, fallback) => {
   const i = argv.indexOf(`--${name}`);
   if (i < 0) return fallback;
   const [, v] = argv.splice(i, 2);
-  return v ?? fallback;
+  if (!v || v.startsWith("--")) { console.error(`cdp: --${name} necesita un valor`); process.exit(2); }
+  return v;
 };
+const flag = (name) => { const i = argv.indexOf(`--${name}`); if (i >= 0) argv.splice(i, 1); return i >= 0; };
 const port = opt("port", "9222");
 const match = opt("match", "");
+const all = flag("all");
+const limit = Number(opt("timeout", "15")) * 1000;
+if (!(limit > 0 && limit <= 2 ** 31 - 1)) { console.error("cdp: --timeout debe ser un número de segundos mayor que 0"); process.exit(2); }
 const [cmd, ...rest] = argv;
 const base = `http://127.0.0.1:${port}`;
 
 async function json(path, init) {
-  const r = await fetch(`${base}${path}`, init);
+  const r = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(limit), ...init });
   if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
   return r.json();
 }
 
 async function pageTargets() {
-  const all = await json("/json");
-  return all.filter((t) => t.type === "page" && t.url.includes(match));
+  const targets = await json("/json");
+  return targets.filter((t) => t.type === "page" && t.url.includes(match));
+}
+
+// Rechaza si `promise` no termina dentro del límite.
+function within(promise, what) {
+  let timer;
+  const late = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`${what}: sin respuesta en ${limit / 1000} s`)), limit); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
 async function connect(target) {
   const ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error("no se pudo abrir el WebSocket de la pestaña")); });
   let id = 0;
   const pending = new Map();
   const listeners = [];
+  let fail;
+  const lost = new Promise((_, rej) => { fail = rej; }); // se rechaza cuando se pierde la conexión
+  lost.catch(() => {});
+  const drop = () => {
+    const e = new Error("se cortó la conexión con la pestaña");
+    fail(e);
+    for (const p of pending.values()) p.rej(e);
+    pending.clear();
+  };
+  await within(new Promise((res, rej) => { ws.onopen = res; ws.onclose = ws.onerror = () => rej(new Error("no se pudo abrir el WebSocket de la pestaña")); }), "conexión");
+  ws.onclose = drop;
+  ws.onerror = drop;
   ws.onmessage = (m) => {
     const d = JSON.parse(m.data);
     if (d.id && pending.has(d.id)) {
@@ -57,8 +82,13 @@ async function connect(target) {
       d.error ? p.rej(new Error(d.error.message)) : p.res(d.result);
     } else if (d.method) listeners.forEach((l) => l(d));
   };
-  const send = (method, params = {}) => new Promise((res, rej) => { const i = ++id; pending.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params })); });
-  return { send, on: (l) => listeners.push(l), close: () => ws.close() };
+  const send = (method, params = {}) => within(new Promise((res, rej) => {
+    if (ws.readyState !== WebSocket.OPEN) return rej(new Error("se cortó la conexión con la pestaña"));
+    const i = ++id;
+    pending.set(i, { res, rej });
+    ws.send(JSON.stringify({ id: i, method, params }));
+  }), method);
+  return { send, lost, on: (l) => listeners.push(l), close: () => { ws.onclose = ws.onerror = null; ws.close(); } };
 }
 
 // Un argumento de console.* viene como RemoteObject: valor primitivo, o vista previa de propiedades para objetos.
@@ -88,6 +118,7 @@ async function main() {
       return;
     }
     case "eval": {
+      if (!rest[0]) throw new Error("uso: eval '<expresión JS>'");
       const [t] = await pageTargets();
       if (!t) throw new Error("no hay pestañas que coincidan");
       const c = await connect(t);
@@ -98,6 +129,7 @@ async function main() {
       return;
     }
     case "shot": {
+      if (!rest[0]) throw new Error("uso: shot <archivo.png>");
       const [t] = await pageTargets();
       if (!t) throw new Error("no hay pestañas que coincidan");
       const c = await connect(t);
@@ -109,6 +141,7 @@ async function main() {
     }
     case "console": {
       const seconds = Number(rest[0] ?? 5);
+      if (!(seconds > 0)) throw new Error("uso: console <segundos>");
       const [t] = await pageTargets();
       if (!t) throw new Error("no hay pestañas que coincidan");
       const c = await connect(t);
@@ -117,18 +150,27 @@ async function main() {
         if (d.method === "Runtime.exceptionThrown") console.log(`[exception] ${d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text}`);
       });
       await c.send("Runtime.enable");
-      await new Promise((r) => setTimeout(r, seconds * 1000));
+      await Promise.race([new Promise((r) => setTimeout(r, seconds * 1000)), c.lost]);
       c.close();
       return;
     }
     case "close": {
-      for (const t of await pageTargets()) { await fetch(`${base}/json/close/${t.id}`); console.log(`closed ${t.id}`); }
+      if (all === Boolean(match)) throw new Error("close exige --match <texto de la URL> o --all, y no ambos");
+      const found = await pageTargets();
+      if (!found.length) throw new Error("no hay pestañas que coincidan");
+      let failed = 0;
+      for (const t of found) {
+        const why = await fetch(`${base}/json/close/${t.id}`, { signal: AbortSignal.timeout(limit) }).then((r) => (r.ok ? "" : `HTTP ${r.status}`), (e) => e.message);
+        if (why) { failed++; console.error(`cdp: no se cerró ${t.id}: ${why}`); } else console.log(`closed ${t.id}`);
+      }
+      if (failed) throw new Error(`${failed} de ${found.length} pestañas no se cerraron`);
       return;
     }
     default:
-      console.error("comandos: targets | go <url> | eval <js> | shot <png> | console <s> | close   (--port, --match)");
+      console.error("comandos: targets | go <url> | eval <js> | shot <png> | console <s> | close --match <texto>|--all   (--port, --match, --timeout)");
       process.exit(2);
   }
 }
 
-main().catch((e) => { console.error(`cdp: ${e.message}`); process.exit(1); });
+// Salir explícitamente: una pestaña que no confirma el cierre del WebSocket dejaría el proceso vivo.
+main().then(() => process.exit(0)).catch((e) => { console.error(`cdp: ${e.message}`); process.exit(1); });

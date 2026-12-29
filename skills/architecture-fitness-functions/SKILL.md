@@ -3,8 +3,8 @@ name: architecture-fitness-functions
 description: "Codificación de decisiones arquitectónicas y patrones obligatorios como reglas deterministas que bloquean el build (dependency-cruiser, import-linter, ArchUnit, ArchUnitNET, Semgrep, ESLint, Ruff) para frenar la degradación estructural silenciosa del AI slop. Usar cuando el usuario quiera reforzar límites de capas Clean/Hexagonal, invariantes de endpoints, evitar atajos de agentes o convertir un bug hallado en revisión en una regla automática."
 metadata:
   added: "2026-12-02"
-  updated: "2026-12-02"
-  review-by: "2027-06-02"
+  updated: "2026-12-28"
+  review-by: "2027-06-28"
   volatility: "tooling"
   status: "active"
   lang: "es"

@@ -1,7 +1,9 @@
 # Mantiene al día los skills de terceros que viven como submódulos en external/.
 # Cuando Cloudflare (u otro upstream) publique cambios, Dependabot abre un PR que
-# mueve el submódulo; el validador avisará que actualices las fechas en
-# catalog/community.yaml (upstream-commit, upstream-commit-date, verified, review-by).
+# mueve el submódulo. Ese PR sale en rojo en `catalog --check` a propósito: antes de
+# mergear, revisa el diff, actualiza la entrada de catalog/community.yaml
+# (upstream-commit, upstream-commit-date, verified, review-by), corre
+# `python3 scripts/toolkit.py catalog` y commitea ambos (docs/maintenance.md, sección 4b).
 #
 # Los recursos de catalog/frontend-anti-slop.yaml NO son submódulos (Lazy Install):
 # `python3 scripts/toolkit.py external` compara sus commits con upstream vía
@@ -16,3 +18,10 @@ updates:
       prefix: "chore(external)"
     labels:
       - external-skills
+  # Las acciones del workflow van fijadas por SHA; esto propone sus versiones nuevas.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "chore(ci)"

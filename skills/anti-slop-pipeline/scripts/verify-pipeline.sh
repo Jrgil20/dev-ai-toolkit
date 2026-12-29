@@ -24,6 +24,10 @@
 #   --log ARCHIVO      Agrega filas TSV: timestamp\tcapa\tcheck\tPASS|FAIL|SKIP|SAMPLE_SKIP\tsegundos\tgit_sha.
 #   -h, --help         Muestra esta ayuda.
 #
+# Entorno:
+#   SKILLS_DIR         Carpeta que contiene los skills, disponible en los comandos del archivo de
+#                      configuración. Por defecto, la carpeta donde está instalado este skill.
+#
 # Códigos de salida:
 #   0  Todos los checks seleccionados pasaron (RESULTADO: OK).
 #   1  Falló uno o más checks en alguna capa.
@@ -33,6 +37,9 @@ set -euo pipefail
 usage() {
   awk 'NR>1 { if ($0 ~ /^#/) { sub(/^# ?/, ""); print } else exit }' "$0"
 }
+
+# Sin -P: si el skill es un enlace, sus vecinos son los instalados junto al enlace.
+export SKILLS_DIR="${SKILLS_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
 CONFIG="./verify-pipeline.conf"
 MAX_LAYER=""

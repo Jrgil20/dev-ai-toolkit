@@ -57,6 +57,12 @@ Every fine-tuning workflow must pass 5 consecutive, non-negotiable gates before 
    ```bash
    python3 assets/audit_dataset.py --dataset path/to/dataset.json --max-prefix-pct 10.0
    ```
+   It reads Alpaca (`output`), ShareGPT (`conversations`) and OpenAI (`messages`) JSON arrays, and exits 2 when any limit is broken:
+   - `--max-prefix-pct` (10): share of the most repeated 3-word opening, over the non-empty replies.
+   - `--max-empty-pct` (5): empty, `null`, missing or punctuation-only replies, over **all** replies.
+   - `--min-useful-pct` (50): replies with at least 3 words, over **all** replies. Lower it only for tasks whose correct answer is short by design (labels, yes/no).
+
+   It exits 1 when it cannot audit: too few samples (`--min-samples`, 100), no text at all, or an unknown format.
    If the script exits with non-zero status, **do not train**. The dataset must be programmatically rebalanced first.
 
 ---
@@ -128,7 +134,7 @@ python3 assets/e2e_healthcheck.py --url http://127.0.0.1:8090/v1/chat/completion
 ```
 
 The script evaluates:
-- 5 consecutive turns sent with the full conversation history; every answer non-empty.
+- 5 consecutive turns sent with the full conversation history; every answer non-empty (`null` content counts as empty, exit 2; a reply that is not a chat completion, exit 1).
 - Lexical diversity ratio ($\ge 0.45$ distinct words).
 - Average generation throughput ($\ge 15$ words/s; it fails below `--min-speed`).
 - Absence of looping (no 3-word sequence exceeds 30% of the conversation).
@@ -140,9 +146,9 @@ Semantic memory of earlier turns is not judged automatically: read the transcrip
 ## 7. Pre-Flight Checklist
 
 Before announcing completion of any fine-tuning task:
-- [ ] Synthetic dataset passed `audit_dataset.py` with top prefix $< 10\%$.
+- [ ] Synthetic dataset passed `audit_dataset.py` (exit 0): top prefix $\le 10\%$, empty replies $\le 5\%$, useful replies $\ge 50\%$.
 - [ ] Dataset contains verified multi-turn traces (or distinct pacing variations).
 - [ ] Training loss and eval loss converged without divergent gap.
 - [ ] `llama-server` explicitly configured with dedicated context slot (`-np 1`, `-c >= 16384`).
-- [ ] Multi-turn automated test passed 5 consecutive turns without amnesia or repetition.
+- [ ] Multi-turn automated test passed 5 consecutive turns (non-empty answers, no looping), and the transcript was read to confirm the model remembers earlier turns.
 - [ ] Artifacts, recipes, and dataset commits documented with Conventional Commits.

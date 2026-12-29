@@ -1,6 +1,6 @@
 # Catálogo de dev-ai-toolkit
 
-> Generado por `python3 scripts/toolkit.py catalog` el **2026-12-28**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `.gitmodules` y el historial git.
+> Generado por `python3 scripts/toolkit.py catalog` el **2026-12-28**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `catalog/agents.yaml` y `.gitmodules`.
 >
 > **Estado**: ✅ vigente · ⚠️ por vencer (≤30 días) · ⛔ vencido (revisar/actualizar) · 🚧 incompleto · 🗄️ obsoleto. Ventanas de revisión: conceptual 12 meses, tooling 6, pricing 3, vendor/comunidad 3.
 
@@ -8,13 +8,13 @@
 
 | Skill | Idioma | Volatilidad | Agregado | Actualizado | Revisar antes de | Estado |
 |---|---|---|---|---|---|---|
-| [`adb-device-testing`](skills/adb-device-testing/SKILL.md) | es | tooling | 2026-11-08 | 2026-11-08 | 2027-05-08 | ✅ vigente |
+| [`adb-device-testing`](skills/adb-device-testing/SKILL.md) | es | tooling | 2026-11-08 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 | [`adversarial-verification`](skills/adversarial-verification/SKILL.md) | es | conceptual | 2026-12-02 | 2026-12-28 | 2027-12-28 | ✅ vigente |
 | [`agy`](skills/agy/SKILL.md) | en | tooling | 2026-11-17 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 | [`ai-usage-report`](skills/ai-usage-report/SKILL.md) | es | tooling | 2026-07-01 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 | [`anti-fraud-design`](skills/anti-fraud-design/SKILL.md) | es | conceptual | 2026-12-28 | 2026-12-28 | 2027-12-28 | ✅ vigente |
 | [`anti-slop-pipeline`](skills/anti-slop-pipeline/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-28 | 2027-06-28 | ✅ vigente |
-| [`architecture-fitness-functions`](skills/architecture-fitness-functions/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
+| [`architecture-fitness-functions`](skills/architecture-fitness-functions/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 | [`autonomy-tiers`](skills/autonomy-tiers/SKILL.md) | es | pricing | 2026-12-09 | 2026-12-28 | 2027-03-28 | ✅ vigente |
 | [`blackbox-telemetry`](skills/blackbox-telemetry/SKILL.md) | es | tooling | 2026-12-19 | 2026-12-20 | 2027-06-20 | ✅ vigente |
 | [`clean-architecture`](skills/clean-architecture/SKILL.md) | es | conceptual | 2026-07-01 | 2026-12-28 | 2027-12-28 | ✅ vigente |
@@ -205,7 +205,7 @@ Registro **solo de metadata**: estas herramientas no se instalan, clonan ni agre
 
 ## Subagentes de Claude Code (`adapters/claude-code/agents/`)
 
-Fechas derivadas del historial git; revisión a los 6 meses del último cambio (dependen de alias de modelo y campos de Claude Code).
+Fechas de `catalog/agents.yaml`; revisión a los 6 meses del último cambio (dependen de alias de modelo y campos de Claude Code).
 
 | Agente | Modelo | Skills precargados | Agregado | Actualizado | Revisar antes de | Estado |
 |---|---|---|---|---|---|---|

@@ -266,5 +266,32 @@ check "hook+skill: sale 2" test "$CODE" -eq 2
 check "hook+skill: explica el conflicto" contains "$(cat "$WORK/stderr")" "not allowed with"
 check "hook+skill: no escribe estado" test ! -e "$WORK/conflict/usage.jsonl"
 
+# --- 17. hook con 'plugin:skill': guarda solo el nombre del skill
+PLUG="$WORK/plugin"
+run_hook '{"tool_input":{"skill":"mi-plugin:code-review"}}' "$PLUG"
+check "hook plugin:skill: sale 0" test "$CODE" -eq 0
+check "hook plugin:skill: guarda el skill sin prefijo" test "$(field "$PLUG/usage.jsonl" skill)" = "code-review"
+check "hook plugin:skill: no guarda el plugin" lacks "$(cat "$PLUG/usage.jsonl")" "mi-plugin"
+run_hook '{"tool_input":{"skill":"mi-plugin:../fuera"}}' "$PLUG"
+check "hook plugin:nombre inválido: sale 0" test "$CODE" -eq 0
+check "hook plugin:nombre inválido: no escribe" test "$(lines_of "$PLUG/usage.jsonl")" -eq 1
+
+# --- 18. --source: rutas, espacios, saltos, vacío o más de 40 caracteres nunca se guardan
+SRC="$WORK/source"
+LONG="$(printf 'a%.0s' {1..41})"
+for value in "/home/persona/proyecto" "con espacios" $'dos\nlineas' $'final\n' "" "-guion" "$LONG"; do
+  label="$(printf '%q' "$value")"
+  run_sc log --skill code-review "--source=$value" --state-dir "$SRC"
+  check "source inválido $label: manual sale 2" test "$CODE" -eq 2
+  check "source inválido $label: lo explica" contains "$ERR" "--source inválido"
+  OUT="$(printf '{"skill":"code-review"}' | python3 "$SCRIPT" log --from-hook "--source=$value" --state-dir "$SRC" 2>&1)"
+  CODE=$?
+  check "source inválido $label: hook sale 0" test "$CODE" -eq 0
+  check "source inválido $label: hook en silencio" test -z "$OUT"
+  check "source inválido $label: no escribe" test ! -e "$SRC/usage.jsonl"
+done
+run_sc log --skill code-review --source "${LONG:1}" --state-dir "$SRC"
+check "source de 40 caracteres: se acepta" test "$(field "$SRC/usage.jsonl" source)" = "${LONG:1}"
+
 echo "skill_usage_test: $passed passed, $failed failed"
 (( failed == 0 ))

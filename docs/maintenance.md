@@ -1,6 +1,6 @@
 # Mantenimiento: fechas, vigencia y obsolescencia
 
-> **Última revisión:** 2026-12-02
+> **Última revisión:** 2026-12-28
 
 Los skills envejecen a ritmos distintos: un principio de Clean Architecture dura años, un precio de hosting dura semanas. Este repo registra **cuándo** se escribió o verificó cada cosa y **hasta cuándo** se considera confiable, para detectar lo obsoleto antes de que cause un error.
 
@@ -13,7 +13,7 @@ Los skills envejecen a ritmos distintos: un principio de Clean Architecture dura
 | Skill de terceros por submódulo (`external/`) | Entrada de `catalog/community.yaml` con `submodule: external/<x>`; el commit fijado lo guarda git | `upstream-commit`, `upstream-commit-date`, `verified`, `review-by` |
 | Paquete de la comunidad (solo enlace) | `catalog/community.yaml` | `upstream-commit`, `upstream-commit-date`, `verified`, `review-by` |
 | Recurso anti-slop de frontend/UI (solo registro, nunca instalado) | `catalog/frontend-anti-slop.yaml` | `upstream-commit`, `upstream-commit-date`, `verified`, `review-by` |
-| Subagentes (`adapters/`) | Derivadas del historial git (no se agregan campos extra al formato de Claude Code) | primer/último commit + 6 meses |
+| Subagentes (`adapters/`) | `catalog/agents.yaml`, escrito por `toolkit.py catalog` (no se agregan campos extra al formato de Claude Code) | `added`, `updated`, `sha256` del contenido; revisión a los 6 meses de `updated` |
 | Datos volátiles dentro de un skill (precios, versiones) | El propio archivo de referencia, por fila | columna "Verificado" (ver `deployment-cost-expert/references/pricing-snapshot.md`) |
 
 Todas las fechas van en formato `YYYY-MM-DD` **entre comillas** (el spec exige que `metadata` sea un mapa de strings).
@@ -35,7 +35,7 @@ Todas las fechas van en formato `YYYY-MM-DD` **entre comillas** (el spec exige q
 
 ```bash
 python3 scripts/toolkit.py validate          # errores de estructura + vencidos + por vencer
-python3 scripts/skill_lint.py                # diseño: disparadores, recuperación, límites
+python3 scripts/skill_lint.py                # diseño: disparadores, recuperación, límites, comandos con SKILL_DIR
 python3 scripts/eval_kit.py validate --strict
 python3 scripts/toolkit.py catalog           # regenera CATALOG.md
 ```
@@ -48,6 +48,12 @@ Además, el workflow `skills-health` valida cada push/PR y **el día 1 de cada m
 3. `python3 scripts/toolkit.py catalog` y commit.
 
 El validador avisa si el último commit que tocó la carpeta es posterior a `updated`. Para commits que **no** cambian contenido (mover archivos, solo metadata, formato), incluye `[skip-date]` en el mensaje del commit y el validador los ignora.
+
+### Al editar un subagente
+Edita el `.md`, corre `python3 scripts/toolkit.py catalog` y commitea también `catalog/agents.yaml`. Si el contenido cambió, `updated` pasa a hoy; para un cambio solo de formato usa `catalog --keep-agent-dates`. Como las fechas no salen del historial git, el catálogo no cambia si el commit se hace otro día, lleva `[skip-date]` o pasa por un squash o rebase.
+
+### Qué comprueba `catalog --check`
+Que `CATALOG.md`, encabezado incluido, sea idéntico a lo que se generaría con la fecha de su encabezado. No detecta que algo haya vencido desde entonces: de eso se ocupan `validate` y el informe mensual. `catalog` y `catalog --check` fallan si falta inicializar un submódulo o si su copia no está en el commit fijado, porque el catálogo saldría incompleto.
 
 ### Al revisar algo vencido
 - Sigue vigente → solo mueve `review-by` (y `verified` en el catálogo).
@@ -96,7 +102,7 @@ git submodule update --remote external/cloudflare-security-audit
 git -C external/cloudflare-security-audit log --oneline -10 # revisa qué cambió
 ```
 
-Luego en `catalog/community.yaml` actualiza `upstream-commit`, `upstream-commit-date`, `verified` (hoy) y `review-by` (hoy + 3 meses). El validador avisa si el commit fijado no coincide con el del catálogo, así que en el PR de Dependabot verás ese aviso hasta que lo hagas.
+Luego en `catalog/community.yaml` actualiza `upstream-commit`, `upstream-commit-date`, `verified` (hoy) y `review-by` (hoy + 3 meses). El validador avisa si el commit fijado no coincide con el del catálogo, así que en el PR de Dependabot verás ese aviso hasta que lo hagas. Después corre `python3 scripts/toolkit.py catalog` (con `git add external/<x>` ya hecho si el bump es manual) y commitea `CATALOG.md`: mientras no lo hagas, el PR falla en `catalog --check`. Es intencional.
 
 **Packs por stack.** Cada submódulo declara en `.gitmodules` qué skills instala y para qué stack:
 

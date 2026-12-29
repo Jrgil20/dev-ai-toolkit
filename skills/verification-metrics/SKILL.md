@@ -27,9 +27,10 @@ Para dejar de evaluar la calidad "a ojo" y comprobar con datos si el rigor sube 
 ## Proceso (orden fijo)
 
 1. **Mantener el ledger de escapes.** Cada bug o desviación detectado por el pipeline o por un humano en revisión se registra como una fila en el CSV descrito en `references/escape-ledger.md`.
-2. **Calcular la tasa de captura automática y la deuda de trinquete.**
+2. **Calcular la tasa de captura automática y la deuda de trinquete.** Sustituye `SKILL_DIR` por la ruta real de este skill:
    ```bash
-   bash "$SKILL_DIR/scripts/catch-rate.sh docs/escape-ledger.csv --since 2026-11-01 --min-rate 70
+   SKILL_DIR="/ruta/a/verification-metrics"  # carpeta que contiene este SKILL.md
+   bash "$SKILL_DIR/scripts/catch-rate.sh" docs/escape-ledger.csv --since 2026-11-01 --min-rate 70
    ```
    Toda fila detectada por `humano` con `regla_agregada=no` aparece como **deuda de trinquete**.
 3. **Convertir cada captura humana en regla automática.** Por cada ítem en deuda de trinquete:
@@ -37,7 +38,8 @@ Para dejar de evaluar la calidad "a ojo" y comprobar con datos si el rigor sube 
    - Marca `regla_agregada=si` en el ledger para no volver a revisar ese patrón con ojos humanos.
 4. **Medir retrabajo y reverts en ventana de 7 días.**
    ```bash
-   bash "$SKILL_DIR/scripts/rework-rate.sh --since 2026-11-01 --window 7
+   SKILL_DIR="/ruta/a/verification-metrics"  # carpeta que contiene este SKILL.md
+   bash "$SKILL_DIR/scripts/rework-rate.sh" --since 2026-11-01 --window 7
    ```
    El script reporta tanto la tasa de reverts como un **proxy de retrabajo a nivel de archivo** (excluyendo lockfiles, `CHANGELOG.md` y `CATALOG.md` por defecto).
 5. **Contrastar cobertura vs. mutation score en dominio crítico.** Ejecuta `mutation-testing/scripts/survivors-report.py` sobre el reporte JSON más reciente y registra ambos porcentajes lado a lado.
@@ -83,4 +85,4 @@ Para dejar de evaluar la calidad "a ojo" y comprobar con datos si el rigor sube 
 
 ## Rutas de scripts
 
-En los ejemplos, `SKILL_DIR` es la carpeta donde está instalado este skill (por ejemplo `~/.claude/skills/<nombre>` o `skills/<nombre>` en este repo).
+`SKILL_DIR` es la carpeta que contiene este `SKILL.md`: sustituye su valor por la ruta absoluta real (`~` no se expande entre comillas). Cada bloque la define porque cada comando se ejecuta en un shell nuevo.
