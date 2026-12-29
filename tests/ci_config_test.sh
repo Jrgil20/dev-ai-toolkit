@@ -8,9 +8,12 @@ set -uo pipefail
 ROOT="${CI_CONFIG_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 
 python3 -I - "$ROOT" <<'PY'
+import os
 import pathlib
 import re
+import subprocess
 import sys
+import tempfile
 
 import yaml
 
@@ -46,7 +49,56 @@ for gate in ("python3 scripts/toolkit.py validate", "python3 scripts/skill_lint.
              "python3 scripts/toolkit.py catalog --check"):
     check(f"CI corre: {gate}", gate in script)
     check(f"verify-pipeline.conf corre: {gate}", gate in commands)
-check("CI recorre tests/*_test.sh", "for t in tests/*_test.sh" in script)
+
+
+def loop_problems(run):
+    """Ejecuta el paso con `bash -e`, como GitHub, sobre suites artificiales."""
+    problems = []
+    names = ["a_test.sh", "b_test.sh", "c_test.sh"]
+    for case, broken in (("todas verdes", None), ("falla la primera", "a_test.sh"),
+                         ("falla la última", "c_test.sh")):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp)
+            (work / "tests").mkdir()
+            (work / "home").mkdir()
+            for name in names:
+                (work / "tests" / name).write_text(
+                    f'echo {name} >> "$HOME/ran"\nexit {3 if name == broken else 0}\n')
+            (work / "step.sh").write_text(run)
+            try:
+                code = subprocess.run(
+                    ["bash", "-e", str(work / "step.sh")], cwd=work, timeout=30,
+                    env={"PATH": os.environ["PATH"], "HOME": str(work / "home"), "TMPDIR": tmp},
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL).returncode
+            except subprocess.TimeoutExpired:
+                problems.append(f"{case}: no termina")
+                continue
+            log = work / "home" / "ran"
+            ran = log.read_text().split() if log.exists() else []
+            if ran != names:
+                problems.append(f"{case}: ejecutó {ran}")
+            if (code != 0) != (broken is not None):
+                problems.append(f"{case}: sale {code}")
+    return problems
+
+
+loops = [step for step in validate["steps"] if "tests/*_test.sh" in step.get("run", "")]
+check("CI tiene un solo paso que recorre tests/*_test.sh", len(loops) == 1, str(len(loops)))
+loop = loops[0] if loops else {}
+problems = loop_problems(loop.get("run", ""))
+check("CI ejecuta todas las suites y falla si falla una", not problems, "; ".join(problems))
+check("los fallos de las suites no se toleran con continue-on-error",
+      "continue-on-error" not in loop and "continue-on-error" not in validate)
+check("ninguna condición omite el paso de las suites",
+      loop.get("if") in (None, "${{ !cancelled() }}") and "if" not in validate, str(loop.get("if")))
+# La comprobación anterior debe rechazar estas roturas del paso real.
+for desc, old, new in (("echo en lugar de bash", 'bash "$t"', 'echo "$t"'),
+                       ("fallo tragado", "|| fail=1", "|| true"),
+                       ("parada en el primer fallo", "|| fail=1", "|| exit 1")):
+    mutant = loop.get("run", "").replace(old, new)
+    check(f"mutante «{desc}»: cambia el paso", mutant != loop.get("run", ""))
+    check(f"mutante «{desc}»: se rechaza", bool(loop_problems(mutant)))
 check("el job que ejecuta tests no tiene permisos de escritura",
       workflow.get("permissions") == {"contents": "read"}
       and "write" not in str(validate.get("permissions", "")))

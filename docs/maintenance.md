@@ -1,6 +1,6 @@
 # Mantenimiento: fechas, vigencia y obsolescencia
 
-> **Última revisión:** 2026-12-28
+> **Última revisión:** 2026-12-29
 
 Los skills envejecen a ritmos distintos: un principio de Clean Architecture dura años, un precio de hosting dura semanas. Este repo registra **cuándo** se escribió o verificó cada cosa y **hasta cuándo** se considera confiable, para detectar lo obsoleto antes de que cause un error.
 
@@ -29,6 +29,7 @@ Todas las fechas van en formato `YYYY-MM-DD` **entre comillas** (el spec exige q
   - `pricing` (precios, planes, cuotas gratis): **3 meses**
   - vendor/ y comunidad: **3 meses** (los upstream se mueven rápido)
 - `status`: `active` · `incomplete` (le falta algo para funcionar) · `deprecated` (se conserva por historial; no usar).
+- `lang`: idioma del cuerpo del skill, `es` o `en`; `validate` rechaza cualquier otro valor. Criterio: `docs/skill-design-rules.md`, «Idioma de los skills».
 - `origin`: `own`, o de dónde vino (p. ej. skill de la cuenta de claude.ai).
 
 ## 3. Rutina
@@ -53,7 +54,7 @@ El validador avisa si el último commit que tocó la carpeta es posterior a `upd
 Edita el `.md`, corre `python3 scripts/toolkit.py catalog` y commitea también `catalog/agents.yaml`. Si el contenido cambió, `updated` pasa a hoy; para un cambio solo de formato usa `catalog --keep-agent-dates`. Como las fechas no salen del historial git, el catálogo no cambia si el commit se hace otro día, lleva `[skip-date]` o pasa por un squash o rebase.
 
 ### Qué comprueba `catalog --check`
-Que `CATALOG.md`, encabezado incluido, sea idéntico a lo que se generaría con la fecha de su encabezado. No detecta que algo haya vencido desde entonces: de eso se ocupan `validate` y el informe mensual. `catalog` y `catalog --check` fallan si falta inicializar un submódulo o si su copia no está en el commit fijado, porque el catálogo saldría incompleto.
+Que `CATALOG.md`, encabezado incluido, sea idéntico a lo que se generaría con la fecha de su encabezado. No detecta que algo haya vencido desde entonces: de eso se ocupan `validate` y el informe mensual. `catalog` y `catalog --check` fallan si falta inicializar un submódulo o si su copia no está en el commit fijado, porque el catálogo saldría incompleto. También fallan, igual que `validate`, si `upstream-commit` o `upstream-commit-date` de `catalog/community.yaml` no corresponden al commit fijado del submódulo (§4b): regenerar `CATALOG.md` sin corregir el YAML no basta.
 
 ### Al revisar algo vencido
 - Sigue vigente → solo mueve `review-by` (y `verified` en el catálogo).
@@ -102,7 +103,7 @@ git submodule update --remote external/cloudflare-security-audit
 git -C external/cloudflare-security-audit log --oneline -10 # revisa qué cambió
 ```
 
-Luego en `catalog/community.yaml` actualiza `upstream-commit`, `upstream-commit-date`, `verified` (hoy) y `review-by` (hoy + 3 meses). El validador avisa si el commit fijado no coincide con el del catálogo, así que en el PR de Dependabot verás ese aviso hasta que lo hagas. Después corre `python3 scripts/toolkit.py catalog` (con `git add external/<x>` ya hecho si el bump es manual) y commitea `CATALOG.md`: mientras no lo hagas, el PR falla en `catalog --check`. Es intencional.
+Luego en `catalog/community.yaml` actualiza `upstream-commit`, `upstream-commit-date`, `verified` (hoy) y `review-by` (hoy + 3 meses). `validate`, `catalog` y `catalog --check` fallan mientras `upstream-commit` (de 7 a 40 caracteres hexadecimales) no sea prefijo del commit fijado o `upstream-commit-date` no sea la fecha de ese commit; `verified` y `review-by` dependen de tu revisión y no se comparan con git. La fecha del commit solo se puede comprobar con el submódulo inicializado; sin inicializar, `validate` compara el SHA y avisa. Después corre `python3 scripts/toolkit.py catalog` (con `git add external/<x>` ya hecho si el bump es manual) y commitea `CATALOG.md`. El PR de Dependabot falla en CI hasta que hagas ambas cosas. Es intencional.
 
 **Packs por stack.** Cada submódulo declara en `.gitmodules` qué skills instala y para qué stack:
 

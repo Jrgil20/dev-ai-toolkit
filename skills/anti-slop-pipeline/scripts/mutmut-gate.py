@@ -7,8 +7,12 @@ Lee el JSON que escribe `mutmut export-cicd-stats` (disponible en mutmut 3.6 y p
 Score = (killed + timeout) / (total - skipped). Todo lo demás cuenta como no detectado,
 incluidos los mutantes sin tests, sospechosos, con error o sin revisar.
 
+Las categorías no pueden sumar más que total. Sí pueden sumar menos: total incluye los
+mutantes sin revisar y los rechazados por tipos, que mutmut no exporta. suspicious,
+segfault y pytest_error son opcionales (hay versiones que no los exportan): ausente = 0.
+
 Códigos de salida: 0 score suficiente; 1 score bajo; 2 no se puede evaluar
-(falta el archivo, es inválido, la corrida se interrumpió o hay 0 mutantes).
+(falta el archivo, es inválido o incoherente, la corrida se interrumpió o hay 0 mutantes).
 """
 import argparse
 import json
@@ -41,16 +45,20 @@ def main():
         unusable(f"{a.stats} no es JSON válido ({e}).")
 
     keys = ("killed", "timeout", "survived", "no_tests", "skipped", "total", "check_was_interrupted_by_user")
-    if not isinstance(data, dict) or any(type(data.get(k)) is not int or data[k] < 0 for k in keys):
+    optional = ("suspicious", "segfault", "pytest_error")
+    if isinstance(data, dict):
+        data = {**dict.fromkeys(optional, 0), **data}
+    if not isinstance(data, dict) or any(type(data.get(k)) is not int or data[k] < 0 for k in keys + optional):
         unusable(f"{a.stats} no tiene el formato de `mutmut export-cicd-stats`.")
     if data["check_was_interrupted_by_user"]:
         unusable("la corrida se interrumpió.")
+    counted = sum(data[k] for k in ("killed", "timeout", "survived", "no_tests", "skipped") + optional)
+    if counted > data["total"]:
+        unusable(f"{a.stats} es incoherente: las categorías suman {counted} y el total es {data['total']}.")
     detected = data["killed"] + data["timeout"]
     evaluated = data["total"] - data["skipped"]
     if evaluated <= 0:
         unusable("0 mutantes evaluados.")
-    if detected > evaluated:
-        unusable(f"{a.stats} es incoherente: más detectados que evaluados.")
 
     score = 100 * detected / evaluated
     print(f"Mutation score: {score:.2f}% ({detected}/{evaluated}); mínimo {a.min_score:g}%. "

@@ -2,6 +2,24 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-29 — Correcciones de la revisión independiente (GPT-6.3 Astra)
+
+### Agregado
+- `scripts/toolkit.py`: `metadata.lang` solo admite `es` o `en`. El idioma real del cuerpo y los disparadores en español siguen a cargo de quien revisa.
+- `odd/tasks/astra-review-2026-12.md`: decisiones, tareas y evidencia de estas correcciones.
+
+### Cambiado
+- `scripts/toolkit.py`: si `upstream-commit` o `upstream-commit-date` de `catalog/community.yaml` no corresponden al submódulo fijado, `validate`, `catalog` y `catalog --check` fallan (antes `validate` solo avisaba y bastaba regenerar `CATALOG.md` para pasar CI con datos viejos).
+
+### Corregido
+- `skills/adb-device-testing/scripts/adb-phone.sh`: `down` comprueba el destino de cada túnel antes de retirarlo. Si otra herramienta lo sustituyó, lo conserva y avisa.
+- `scripts/eval_kit.py run`: comprueba que puede guardar el informe antes de ejecutar el primer caso. Si el guardado falla al final, conserva el informe anterior, deja el nuevo en la carpeta temporal del sistema y sale con 2.
+- `skills/anti-slop-pipeline/scripts/mutmut-gate.py`: sale con 2 si las categorías suman más que el total de mutantes.
+- `skills/real-integration-testing/scripts/mock-audit.sh`: ya no omite archivos con comillas u otros caracteres especiales en el nombre.
+- `scripts/toolkit.py`: una clave que no es texto en `catalog/agents.yaml` se reporta como error, sin traza.
+- `tests/ci_config_test.sh`: ejecuta el bucle de suites del workflow con suites de prueba, en vez de solo buscar su texto.
+- `tests/install_test.sh`: la detección de stacks comprueba también el código de salida del instalador.
+
 ## 2026-12-29 — Actualización de submódulos y acciones de CI (Dependabot, PR #28 a #32)
 
 ### Cambiado

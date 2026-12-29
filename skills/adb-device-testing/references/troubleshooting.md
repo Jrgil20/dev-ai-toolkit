@@ -19,6 +19,7 @@ Cuándo: algo falla al usar `adb-phone.sh`, `cdp.mjs` o la sonda. Cada fila sali
 | `ERR_UNSAFE_PORT` | puerto en la lista negra de Chrome (1, 7, 9, 6000, 6665-6669, 10080…) | elegir otro puerto |
 | La URL se corta en `&` | el shell del teléfono la reinterpreta | `open` ya la protege con comillas simples; al llamar `adb shell` a mano usar `"'url'"` |
 | `down` sale con error | teléfono desconectado o una orden rechazada | lo pendiente sigue anotado: reconectar y repetir `down` con el mismo `ANDROID_SERIAL` |
+| `down` avisa «conservo el túnel» | otra herramienta cambió el destino de ese puerto después de `up` o `cdp` | no es un fallo; si nadie lo usa, quitarlo a mano con `adb reverse --remove tcp:<puerto>` (o `adb forward`) |
 | `up` o `cdp` dice que el puerto ya tiene un túnel | otra herramienta lo usa con otro destino | elegir otro puerto (`CDP_PORT` para `cdp`) o quitar ese túnel a mano |
 | Se acumulan pestañas | cada `open` crea una | `cdp.mjs close --match <texto>` (sin `--match` ni `--all` no cierra nada) o aceptarlo; `stop` cierra la app pero Chrome restaura pestañas |
 | Captura negra o bloqueada | pantalla apagada | `wake` y repetir `shot` |

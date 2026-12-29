@@ -38,9 +38,11 @@ except ImportError:  # pragma: no cover
 ROOT = Path(__file__).resolve().parent.parent
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+SHA_RE = re.compile(r"[0-9a-f]{7,40}")   # commit abreviado o completo
 # Ventana de revisión (meses) según qué tan rápido envejece el contenido.
 VOLATILITY_MONTHS = {"conceptual": 12, "tooling": 6, "pricing": 3}
 STATUSES = {"active", "incomplete", "deprecated"}
+LANGS = {"es", "en"}
 OWN_META_KEYS = ["added", "updated", "review-by", "volatility", "status", "lang", "origin"]
 SOURCE_KEYS = ["upstream-repo", "upstream-path", "upstream-commit", "upstream-commit-date",
                "license", "synced", "review-by", "modified"]
@@ -210,6 +212,9 @@ def read_agent_dates() -> dict[str, dict]:
     agents = data.get("agents") if isinstance(data, dict) else None
     if not isinstance(agents, dict):
         raise ValueError("falta el mapa 'agents'")
+    for name in agents:
+        if not isinstance(name, str):
+            raise ValueError(f"la clave {name!r} debe ser texto (el nombre del agente, entre comillas)")
     for name, rec in agents.items():
         if not isinstance(rec, dict) or not all(isinstance(rec.get(k), str) for k in AGENT_KEYS):
             raise ValueError(f"{name}: se esperan {', '.join(AGENT_KEYS)} entre comillas")
@@ -369,6 +374,8 @@ def load_own(base: str, kind: str, rep: Report, today: dt.date) -> list[Item]:
             rep.err(where, f"metadata.status debe ser uno de {sorted(STATUSES)}")
         if meta.get("volatility") not in VOLATILITY_MONTHS:
             rep.err(where, f"metadata.volatility debe ser uno de {sorted(VOLATILITY_MONTHS)}")
+        if meta.get("lang") not in LANGS:
+            rep.err(where, f"metadata.lang debe ser uno de {sorted(LANGS)}")
         if not check_dates(meta, rep, where, today):
             continue
         _, last_commit = git_dates(sdir)
@@ -652,10 +659,20 @@ def load_external(rep: Report, community: dict[str, dict]) -> list[Item]:
         if not sm["branch"]:
             rep.warn(where, "sin 'branch' en .gitmodules: `git submodule update --remote` "
                             "no sabrá qué rama seguir")
-        if sm["pinned"] and not sm["pinned"].startswith(str(entry.get("upstream-commit", "-"))):
-            rep.warn(where, f"el submódulo apunta a {sm['pinned'][:7]} pero el catálogo dice "
-                            f"{entry.get('upstream-commit')}: revisa el cambio y actualiza "
-                            "upstream-commit, upstream-commit-date, verified y review-by")
+        commit, date = entry.get("upstream-commit"), entry.get("upstream-commit-date")
+        commit_date = (git("log", "-1", "--format=%cs", sm["pinned"] or "HEAD",
+                           cwd=ROOT / where) or "") if sm["initialized"] else ""
+        if not isinstance(commit, str) or not SHA_RE.fullmatch(commit):
+            rep.err(where, f"upstream-commit ({commit!r}) debe ser texto de 7 a 40 caracteres "
+                           f"hexadecimales; el submódulo apunta a {(sm['pinned'] or '?')[:7]}")
+        elif sm["pinned"] and not sm["pinned"].startswith(commit):
+            rep.err(where, f"el submódulo apunta a {sm['pinned'][:len(commit)]} pero el catálogo "
+                           f"dice {commit!r}: revisa el cambio y actualiza "
+                           "upstream-commit, upstream-commit-date, verified y review-by")
+        # Una fecha inválida ya la reportó load_community.
+        if sm["pinned"] and commit_date and is_date(date) and date != commit_date:
+            rep.err(where, f"el commit fijado es del {commit_date} pero el catálogo dice {date}: "
+                           "actualiza upstream-commit-date, verified y review-by")
         if not sm["initialized"]:
             rep.warn(where, "submódulo no inicializado: git submodule update --init")
             skill_dirs = []
@@ -687,8 +704,6 @@ def load_external(rep: Report, community: dict[str, dict]) -> list[Item]:
                 continue
             check_spec(sdir, fm, rep, w, upstream=True)
             check_body(sdir, body, rep, w)
-            commit_date = git("log", "-1", "--format=%cs", sm["pinned"] or "HEAD",
-                              cwd=ROOT / where) or ""
             items.append(Item("external", fm.get("name", sdir.name), w,
                               updated=commit_date, review_by=entry["review-by"],
                               origin=f"https://github.com/{entry.get('repo', '')}",

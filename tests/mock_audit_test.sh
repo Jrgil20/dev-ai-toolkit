@@ -191,5 +191,36 @@ else
   echo "SKIP: unreadable file case (running as root)"
 fi
 
+# --- 9. Nombres que git entrecomilla: se auditan una sola vez, sin rastrear y rastreados
+audit_name() {
+  local how="$1" shown="$2" args; shift 2
+  for args in "" "--base=main"; do
+    run_audit "$ODD" --strict $args
+    check "$how ${args:-auto} [$shown]: sale 1" test "$CODE" -eq 1
+    check "$how ${args:-auto} [$shown]: aparece" contains "$OUT" "| \`tests/$shown\` | 7 | 2 | no | MOCK-HEAVY |"
+    check "$how ${args:-auto} [$shown]: una sola vez" contains "$OUT" "Resumen: 1 archivo(s) auditados | MOCK-HEAVY: 1 "
+  done
+}
+n=0
+for name in 'con espacio.test.ts' 'con"comilla.test.ts' 'con\barra.test.ts' $'con\ttab.test.ts' $'con\nsalto.test.ts' 'añadido.test.ts'; do
+  n=$((n + 1)); ODD="$WORK/odd$n"; mkdir -p "$ODD/tests"
+  shown="${name//$'\n'/\\n}"   # el salto se muestra como \n para no partir la tabla
+  git -C "$ODD" init -q -b main
+  git -C "$ODD" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base
+  git -C "$ODD" checkout -q -b feat
+  cp "$FIX/tests/heavy.test.ts" "$ODD/tests/$name"
+  audit_name "sin rastrear" "$shown"
+  git -C "$ODD" add . && git -C "$ODD" -c user.name=t -c user.email=t@t commit -q -m feat
+  audit_name "rastreado" "$shown"
+  run_audit "$ODD" --strict tests
+  check "carpeta [$shown]: sale 1" test "$CODE" -eq 1
+  check "carpeta [$shown]: aparece" contains "$OUT" "| \`tests/$shown\` | 7 | 2 | no | MOCK-HEAVY |"
+done
+# La carpeta se recorre en orden de bytes
+mkdir -p "$WORK/orden/tests"
+for name in b.test.ts 'a"1.test.ts' B.test.ts; do echo 'expect(1).toBe(1);' > "$WORK/orden/tests/$name"; done
+run_audit "$WORK/orden" tests
+check "carpeta: conserva el orden" test "$(grep -o 'tests/[^`]*' <<<"$OUT" | tr '\n' ' ')" = 'tests/B.test.ts tests/a"1.test.ts tests/b.test.ts '
+
 echo "mock_audit_test: $passed passed, $failed failed"
 (( failed == 0 ))

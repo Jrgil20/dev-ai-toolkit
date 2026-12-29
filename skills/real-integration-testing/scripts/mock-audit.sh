@@ -79,15 +79,27 @@ is_test_file() {
 }
 
 FILES=()
+declare -A SEEN=()
+# Lee de stdin rutas separadas por NUL y agrega cada archivo de test una sola vez.
+# Con `git -z` los nombres llegan sin comillas ni escapes, sean cuales sean sus caracteres.
+add_from_git() {
+  local f
+  while IFS= read -r -d '' f; do
+    [[ -n "$f" && -f "$f" && -z "${SEEN[$f]:-}" ]] || continue
+    SEEN[$f]=1
+    is_test_file "$f" && FILES+=("$f")
+  done
+  return 0
+}
 if (( ${#INPUTS[@]} > 0 )); then
   for p in "${INPUTS[@]}"; do
     if [[ -f "$p" ]]; then
       FILES+=("$p")
     elif [[ -d "$p" ]]; then
-      while IFS= read -r f; do
+      while IFS= read -r -d '' f; do
         [[ -n "$f" && -f "$f" ]] || continue
         is_test_file "$f" && FILES+=("$f")
-      done < <(find "$p" \( -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv -o -name dist -o -name build -o -name .next -o -name .tox -o -name __pycache__ \) -prune \) -o \( -type f -print \) | LC_ALL=C sort)
+      done < <(find "$p" \( -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv -o -name dist -o -name build -o -name .next -o -name .tox -o -name __pycache__ \) -prune \) -o \( -type f -print0 \) | LC_ALL=C sort -z)
     else
       echo "Error: no existe la ruta '$p'." >&2
       exit 2
@@ -103,28 +115,18 @@ elif [[ -n "$BASE" ]]; then
     exit 2
   fi
   MERGE_BASE="$(git merge-base "$BASE" HEAD 2>/dev/null || printf '%s' "$BASE")"
-  while IFS= read -r f; do
-    [[ -n "$f" && -f "$f" ]] || continue
-    is_test_file "$f" && FILES+=("$f")
-  done < <(
-    {
-      git -c core.quotePath=false diff --relative --name-only --diff-filter=AMR "$MERGE_BASE" || true
-      git -c core.quotePath=false ls-files --others --exclude-standard
-    } | awk 'NF && !seen[$0]++'
+  add_from_git < <(
+    git diff -z --relative --name-only --diff-filter=AMR "$MERGE_BASE" || true
+    git ls-files -z --others --exclude-standard
   )
 else
   if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     echo "Error: indica archivos como argumento o ejecuta dentro de un repositorio git." >&2
     exit 2
   fi
-  while IFS= read -r f; do
-    [[ -n "$f" && -f "$f" ]] || continue
-    is_test_file "$f" && FILES+=("$f")
-  done < <(
-    {
-      git -c core.quotePath=false ls-files
-      git -c core.quotePath=false ls-files --others --exclude-standard
-    } | awk 'NF && !seen[$0]++'
+  add_from_git < <(
+    git ls-files -z
+    git ls-files -z --others --exclude-standard
   )
 fi
 
@@ -143,8 +145,9 @@ flagged=0
 tc_count=0
 
 for f in "${FILES[@]}"; do
+  shown="${f//$'\n'/\\n}"  # un salto de línea en el nombre partiría la tabla
   if [[ ! -r "$f" ]]; then
-    printf '| `%s` | - | - | - | UNREADABLE |\n' "$f"
+    printf '| `%s` | - | - | - | UNREADABLE |\n' "$shown"
     flagged=$((flagged + 1))
     continue
   fi
@@ -165,7 +168,7 @@ for f in "${FILES[@]}"; do
   else
     flag="OK"
   fi
-  printf '| `%s` | %d | %d | %s | %s |\n' "$f" "$mocks" "$asserts" "$tc" "$flag"
+  printf '| `%s` | %d | %d | %s | %s |\n' "$shown" "$mocks" "$asserts" "$tc" "$flag"
 done
 
 echo ""

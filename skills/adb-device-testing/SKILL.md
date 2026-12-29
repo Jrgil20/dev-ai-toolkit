@@ -21,7 +21,7 @@ Usar cuando haya que ver, depurar o medir una app web local en un Android conect
 
 - Tocar solo el dispositivo del usuario. Con varios conectados, pedir el serial y exportar `ANDROID_SERIAL`.
 - Prohibido: `adb root`, `su`, `adb tcpip` o emparejado inalámbrico, `install`, `uninstall`, `pm clear`, `rm`, leer mensajes, fotos o contactos, escribir un PIN o saltar un bloqueo seguro.
-- Solo se cambian los túneles `reverse`/`forward` y `stay_on_while_plugged_in`. `adb-phone.sh down` deshace lo que hicieron `up`, `cdp` y `open` en ese teléfono y no toca túneles que ya existían.
+- Solo se cambian los túneles `reverse`/`forward` y `stay_on_while_plugged_in`. `adb-phone.sh down` deshace lo que hicieron `up`, `cdp` y `open` en ese teléfono y no toca túneles que ya existían. Si otra herramienta sustituyó uno propio, lo conserva, avisa y sale con 0: incluir ese aviso en el reporte.
 - Si `down` sale con error, la restauración está incompleta: lo pendiente queda anotado; revisar la conexión, repetir `down` y no reportar la restauración hasta que salga con 0.
 - El teléfono debe estar desbloqueado y con la pantalla encendida: apagada pausa `requestAnimationFrame` y falsea toda medición. Si `wake` falla, pedir al usuario que lo desbloquee y detenerse.
 - Chrome rechaza HTTPS autofirmado en localhost y los puertos de su lista negra (`ERR_UNSAFE_PORT`): servir HTTP durante la prueba y restaurar lo que se haya apartado (por ejemplo `.certs`).

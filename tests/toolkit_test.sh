@@ -278,6 +278,44 @@ fresh; printf 'agents: [\n' > catalog/agents.yaml; before="$(sums)"
 check "agents.yaml roto: catalog no escribe" 1 "no se escribe" tk catalog
 check "agents.yaml roto: archivos intactos" 0 "" unchanged "$before"
 
+# Una clave que no es texto se rechaza en los tres comandos, sin traza y sin escribir.
+key_case() { # key_case <descripción> <expresión sed>
+  fresh
+  agent "$AGENTS/dos.md" dos "Otro cuerpo."
+  tk catalog >/dev/null
+  edit catalog/agents.yaml "$2"
+  before="$(sums)"
+  check "agents.yaml: clave $1 (validate)" 1 "debe ser texto" tk validate
+  check "agents.yaml: clave $1 (--check)" 1 "debe ser texto" tk catalog --check
+  check "agents.yaml: clave $1 (catalog)" 1 "debe ser texto" tk catalog
+  check "agents.yaml: clave $1: archivos intactos" 0 "" unchanged "$before"
+}
+key_case "7 junto a un agente retirado" 's/^  uno:/  7:/;s/^  dos:/  archivado:/'
+key_case "numérica" 's/^  uno:/  7:/'
+key_case "nula" 's/^  uno:/  null:/'
+key_case "fecha" 's/^  uno:/  2026-12-02:/'
+key_case "booleana" 's/^  uno:/  true:/'
+
+# ---------------------------------------------------------------- idioma
+lang_case() { # lang_case <valor> <código> <mensaje>
+  local skill
+  for skill in skills/propio standalone/suelto; do
+    fresh
+    edit "$skill/SKILL.md" "s/^  lang: .*/  lang: \"$1\"/"
+    check "metadata.lang «$1» en $skill" "$2" "$3" tk validate
+  done
+}
+lang_case es 0 "Errores: 0"
+lang_case en 0 "Errores: 0"
+for valor in "" zz-test EN es-VE; do
+  lang_case "$valor" 1 "metadata.lang debe ser uno de ['en', 'es']"
+done
+for skill in skills/propio standalone/suelto; do
+  fresh
+  edit "$skill/SKILL.md" '/^  lang:/d'
+  check "metadata.lang ausente en $skill" 1 "falta metadata.lang" tk validate
+done
+
 # ---------------------------------------------------------------- errores y submódulos
 fresh
 edit skills/propio/SKILL.md '/origin:/d'
@@ -294,6 +332,8 @@ check "sin submódulos: catalog falla" 1 "external/remoto: submódulo no inicial
 check "sin submódulos: no borra filas" 0 "" unchanged "$before"
 check "sin submódulos: --check falla" 1 "no inicializado" tk catalog --check
 check "sin submódulos: validate solo avisa" 0 "no inicializado" tk validate
+edit catalog/community.yaml "s/$pin/0000000/"
+check "sin submódulos y SHA distinto: validate falla" 1 "actualiza upstream-commit" tk validate
 
 printf '\nMás.\n' >> "$UP/skills/remoto/SKILL.md"
 commit "$UP" -10 "v2"
@@ -305,20 +345,51 @@ before="$(sums)"
 check "submódulo movido sin git add: catalog falla" 1 "git add external/remoto" tk catalog
 check "submódulo movido sin git add: archivos intactos" 0 "" unchanged "$before"
 git add external/remoto
-check "bump de submódulo sin regenerar: --check falla" 1 "desactualizado" tk catalog --check
-check "bump de submódulo: validate pide actualizar el catálogo" 0 "actualiza upstream-commit" tk validate
-edit catalog/community.yaml "s/$pin/$new/"
+check "bump sin corregir el YAML: validate falla" 1 "actualiza upstream-commit" tk validate
+check "bump sin corregir el YAML: el error muestra ambos valores" 1 "${new} pero el catálogo dice '$pin'" tk validate
+check "bump sin corregir el YAML: catalog falla" 1 "actualiza upstream-commit" tk catalog
+check "bump sin corregir el YAML: archivos intactos" 0 "" unchanged "$before"
+check "bump sin corregir el YAML: --check falla" 1 "actualiza upstream-commit" tk catalog --check
+# sha y fecha: cambian el campo del YAML; fila: la fila del paquete en CATALOG.md.
+sha() { edit catalog/community.yaml "s/upstream-commit: .*/upstream-commit: $1/"; }
+fecha() { edit catalog/community.yaml "s/upstream-commit-date: .*/upstream-commit-date: \"$1\"/"; }
+fila() { edit CATALOG.md "/^| \[x\/remoto\]/$1"; }
+sha "\"$new\""; fecha "$(day -10)"
+check "bump con YAML corregido sin regenerar: --check falla" 1 "desactualizado" tk catalog --check
+check "bump con YAML corregido: validate pasa" 0 "Errores: 0" tk validate
 tk catalog >/dev/null
 check "bump: el catálogo previo al commit usa el commit nuevo" 0 "\`$new\` | $(day -10)" row remoto
+check "bump con todo corregido: --check pasa" 0 "en sincronía" tk catalog --check
+cp CATALOG.md "$TMP/catalogo-bueno"
+# CATALOG.md ya regenerado con el gitlink nuevo, pero el YAML (y su fila) a medias.
+fecha "$(day -40)"; fila "s/$(day -10)/$(day -40)/"
+check "SHA corregido y fecha vieja: validate falla" 1 "actualiza upstream-commit-date" tk validate
+check "SHA corregido y fecha vieja: --check falla" 1 "actualiza upstream-commit-date" tk catalog --check
+sha "\"$pin\""; fila "s/$new/$pin/"
+check "solo CATALOG.md regenerado: validate falla" 1 "actualiza upstream-commit" tk validate
+check "solo CATALOG.md regenerado: --check falla" 1 "actualiza upstream-commit" tk catalog --check
+fecha "$(day -10)"
+for valor in '""' "\"${new:0:1}\"" "\"${new:0:6}\"" '"zzzzzzz"' 1234567 null; do
+  sha "$valor"
+  check "upstream-commit $valor: validate falla" 1 "7 a 40 caracteres hexadecimales" tk validate
+  check "upstream-commit $valor: --check falla" 1 "7 a 40 caracteres hexadecimales" tk catalog --check
+done
+sha "\"$(git -C external/remoto rev-parse HEAD)\""
+check "upstream-commit completo: validate pasa" 0 "Errores: 0" tk validate
+fecha "2026-13-45"
+check "fecha inválida: un solo error" 1 "Errores: 1," tk validate
+sha "\"$new\""; fecha "$(day -10)"
+cat "$TMP/catalogo-bueno" > CATALOG.md
 commit . 1 "bump"
 check "bump: sincronizado tras el commit" 0 "en sincronía" tk catalog --check
 
 # ---------------------------------------------------------------- tipos inesperados
-# Cambia cada valor de los YAML por null, número, lista y mapa: puede ser válido o no,
-# pero nunca debe terminar en traza.
+# Cambia cada valor de los YAML por null, número, lista y mapa, y cada clave por null,
+# número, fecha y booleano: puede ser válido o no, pero nunca debe terminar en traza.
+# Una clave de agente que no es texto, además, siempre es un error.
 types_ok() {
   python3 - <<'PY'
-import contextlib, copy, functools, io, pathlib, sys
+import contextlib, copy, datetime, functools, io, pathlib, sys
 sys.path.insert(0, "scripts")
 import toolkit
 import yaml
@@ -350,7 +421,7 @@ for name, load in files.items():
     path = pathlib.Path(name)
     original = path.read_bytes()
     data, dump = load(path)
-    variants = [([], "raíz")]
+    variants = [([], "raíz", False)]
     for where in paths(data):
         for value in (None, 7, [], ["x"], {"a": 1}):
             changed = copy.deepcopy(data)
@@ -358,14 +429,30 @@ for name, load in files.items():
             for key in where[:-1]:
                 node = node[key]
             node[where[-1]] = value
-            variants.append((changed, f"{where}={value!r}"))
-    for changed, label in variants:
+            variants.append((changed, f"{where}={value!r}", False))
+        if isinstance(where[-1], int):          # posición de una lista, no una clave
+            continue
+        for new_key in (None, 7, datetime.date(2026, 12, 2), True):
+            changed = copy.deepcopy(data)
+            node = changed
+            for key in where[:-1]:
+                node = node[key]
+            renamed = {new_key if k == where[-1] else k: v for k, v in node.items()}
+            node.clear()
+            node.update(renamed)
+            is_agent = name == "catalog/agents.yaml" and len(where) == 2
+            variants.append((changed, f"clave {where}->{new_key!r}", is_agent))
+    for changed, label, must_fail in variants:
         path.write_text(dump(changed), encoding="utf-8")
         for cmd in (["validate"], ["catalog", "--check"]):
             total += 1
+            out = io.StringIO()
             try:
-                with contextlib.redirect_stdout(io.StringIO()):
-                    toolkit.main(cmd)
+                with contextlib.redirect_stdout(out):
+                    code = toolkit.main(cmd)
+                if must_fail and (code != 1 or "debe ser texto" not in out.getvalue()):
+                    bad += 1
+                    print(f"{name} {label} {cmd}: rc={code} sin rechazar la clave")
             except Exception as exc:
                 bad += 1
                 print(f"{name} {label} {cmd}: {type(exc).__name__}: {exc}")

@@ -700,6 +700,7 @@ mkdir -p "$WORK/raw-bin"
 cat > "$WORK/raw-bin/opencode" <<'EOF'
 #!/usr/bin/env bash
 echo x >> "$RAW_LOG"
+eval "${RAW_HOOK:-}"
 printf '\377\376\n{"type":"text"}\n'
 EOF
 chmod +x "$WORK/raw-bin/opencode"
@@ -721,6 +722,108 @@ done
 PATH="$WORK/raw-bin:$PATH" run_eval run demo-skill --root "$WORK/sig-tree" --out -
 check "salida no UTF-8: sale 0" test "$CODE" -eq 0
 check "salida no UTF-8: conserva los 5 casos" contains "$OUT" "- Casos: 5"
+
+# --- 29. El destino del informe se comprueba antes de gastar casos y nunca queda a medias ---
+raw_run() {  # raw_run <árbol> [args...]: corrida con RAW_LOG limpio
+  local tree="$1"; shift
+  rm -f "$RAW_LOG"
+  PATH="$WORK/raw-bin:$PATH" run_eval run demo-skill --root "$tree" "$@"
+}
+check_rejected() {  # check_rejected <descripción>
+  check "$1: sale 2" test "$CODE" -eq 2
+  check "$1: no ejecuta casos" test ! -e "$RAW_LOG"
+  check "$1: explica" contains "$ERR" "no se puede escribir"
+  check "$1: sin traza" lacks "$ERR" "Traceback"
+}
+file_mode() { ls -ld "$1" | cut -c1-10; }
+
+DEST="$WORK/dest"; mkdir -p "$DEST"
+raw_run "$WORK/sig-tree" --out "$DEST/$(printf 'n%.0s' {1..300}).md"
+check_rejected "--out con nombre demasiado largo"
+
+make_tree "$WORK/runs-tree"
+if (( EUID != 0 )); then   # root ignora los permisos
+  printf 'previo\n' > "$DEST/ro.md"; chmod 0444 "$DEST/ro.md"
+  raw_run "$WORK/sig-tree" --out "$DEST/ro.md"
+  check_rejected "--out 0444"
+  check "--out 0444: conserva el contenido" test "$(cat "$DEST/ro.md")" = previo
+  check "--out 0444: conserva el modo" test "$(file_mode "$DEST/ro.md")" = "-r--r--r--"
+
+  mkdir -p "$WORK/ro-dir"; printf 'previo\n' > "$WORK/ro-dir/old.md"; chmod 0555 "$WORK/ro-dir"
+  raw_run "$WORK/sig-tree" --out "$WORK/ro-dir/new.md"
+  check_rejected "--out en carpeta 0555"
+  raw_run "$WORK/sig-tree" --out "$WORK/ro-dir/old.md"
+  check "archivo escribible en carpeta 0555: sale 0" test "$CODE" -eq 0
+  check "archivo escribible en carpeta 0555: reemplaza el contenido" contains "$(cat "$WORK/ro-dir/old.md")" "- Casos: 5"
+  check "archivo escribible en carpeta 0555: sin restos del anterior" lacks "$(cat "$WORK/ro-dir/old.md")" "previo"
+  chmod 0755 "$WORK/ro-dir"
+
+  mkdir -p "$WORK/runs-tree/evals/demo-skill/runs"; chmod 0555 "$WORK/runs-tree/evals/demo-skill/runs"
+  raw_run "$WORK/runs-tree"
+  check_rejected "runs/ 0555"
+  chmod 0755 "$WORK/runs-tree/evals/demo-skill/runs"
+
+  # os.replace saltaría un 0444 puesto durante la corrida.
+  mkdir -p "$WORK/rec-ro"
+  printf 'previo\n' > "$DEST/late.md"
+  TMPDIR="$WORK/rec-ro" RAW_HOOK="chmod 0444 '$DEST/late.md'" raw_run "$WORK/sig-tree" --out "$DEST/late.md"
+  check "0444 durante la corrida: sale 2" test "$CODE" -eq 2
+  check "0444 durante la corrida: conserva el contenido" test "$(cat "$DEST/late.md")" = previo
+  check "0444 durante la corrida: guarda el informe aparte" contains "$(cat "$WORK/rec-ro"/* 2>/dev/null)" "- Casos: 5"
+  check "0444 durante la corrida: sin traza" lacks "$ERR" "Traceback"
+else
+  echo "SKIP: destinos sin permiso de escritura (root los ignora)"
+fi
+rm -rf "$WORK/runs-tree/evals/demo-skill/runs"; : > "$WORK/runs-tree/evals/demo-skill/runs"
+raw_run "$WORK/runs-tree"
+check_rejected "runs/ es un archivo"
+
+# El destino deja de servir durante la corrida (vale también para root).
+mkdir -p "$WORK/swap" "$WORK/rec"
+TMPDIR="$WORK/rec" RAW_HOOK="[ ! -d '$WORK/swap' ] || { rm -rf '$WORK/swap'; : > '$WORK/swap'; }" \
+  raw_run "$WORK/sig-tree" --out "$WORK/swap/r.md"
+rec_files=( "$WORK/rec"/* )
+check "destino perdido: sale 2" test "$CODE" -eq 2
+check "destino perdido: ejecutó los 5 casos" test "$(wc -l < "$RAW_LOG" | tr -d ' ')" -eq 5
+check "destino perdido: un solo archivo de recuperación" test "${#rec_files[@]}" -eq 1
+check "destino perdido: recupera los 5 casos" contains "$(cat "${rec_files[0]}" 2>/dev/null)" "- Casos: 5"
+check "destino perdido: informa de la ruta" contains "$ERR" "${rec_files[0]}"
+check "destino perdido: sin traza" lacks "$ERR" "Traceback"
+
+# El informe (> 1 KB por el nombre del modelo) no cabe en ningún sitio: sale por stdout y el
+# previo no se toca.
+mkdir -p "$WORK/full" "$WORK/full-tmp"; printf 'previo\n' > "$WORK/full/r.md"
+OUT="$( (ulimit -f 1; PATH="$WORK/raw-bin:$PATH" TMPDIR="$WORK/full-tmp" \
+  python3 "$SCRIPT" run demo-skill --root "$WORK/sig-tree" --out "$WORK/full/r.md" \
+  --model "$(printf 'm%.0s' {1..3000})") 2>&1)"; CODE=$?
+check "escritura imposible: sale 2" test "$CODE" -eq 2
+check "escritura imposible: imprime el informe" contains "$OUT" "- Casos: 5"
+check "escritura imposible: sin traza" lacks "$OUT" "Traceback"
+check "escritura imposible: conserva el informe anterior" test "$(cat "$WORK/full/r.md")" = previo
+check "escritura imposible: sin temporales" test "$(ls -A "$WORK/full" "$WORK/full-tmp" | grep -c eval-kit)" -eq 0
+
+rm -rf "$DEST"; mkdir -p "$DEST"
+printf 'previo\n' > "$DEST/r.md"; chmod 0640 "$DEST/r.md"
+RAW_HOOK='kill -TERM "$PPID"' raw_run "$WORK/sig-tree" --out "$DEST/r.md"
+check "corrida interrumpida: sale 143" test "$CODE" -eq 143
+check "corrida interrumpida: conserva el informe anterior" test "$(cat "$DEST/r.md")" = previo
+raw_run "$WORK/sig-tree" --out "$DEST/r.md"
+check "--out existente: sale 0" test "$CODE" -eq 0
+check "--out existente: guarda el informe" contains "$(cat "$DEST/r.md")" "- Casos: 5"
+check "--out existente: reemplaza todo el contenido" lacks "$(cat "$DEST/r.md")" "previo"
+check "--out existente: conserva el modo" test "$(file_mode "$DEST/r.md")" = "-rw-r-----"
+printf 'previo\n' > "$DEST/r.md"; ln -s r.md "$DEST/link.md"
+raw_run "$WORK/sig-tree" --out "$DEST/link.md"
+check "--out enlace: sigue siendo un enlace" test -L "$DEST/link.md"
+check "--out enlace: escribe en su destino" contains "$(cat "$DEST/r.md")" "- Casos: 5"
+old_umask="$(umask)"; umask 027
+raw_run "$WORK/sig-tree" --out "$DEST/new.md"
+umask "$old_umask"
+check "--out nuevo: respeta umask" test "$(file_mode "$DEST/new.md")" = "-rw-r-----"
+check "--out: sin temporales" test "$(ls -A "$DEST" | tr '\n' ' ')" = "link.md new.md r.md "
+raw_run "$WORK/sig-tree" --out /dev/stdout
+check "--out /dev/stdout: sale 0" test "$CODE" -eq 0
+check "--out /dev/stdout: imprime el informe" contains "$OUT" "- Casos: 5"
 unset RAW_LOG
 make_tree "$WORK/hidden"; mkdir -p "$WORK/hidden/evals/.cache"
 run_eval validate --root "$WORK/hidden" --strict

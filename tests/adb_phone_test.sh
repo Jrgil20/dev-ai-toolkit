@@ -49,7 +49,12 @@ case "$1" in
 esac
 STUB
 printf '#!/usr/bin/env bash\n' > "$WORK/bin/sleep"   # las pausas del script no aportan nada aquí
-printf '#!/usr/bin/env bash\n[[ -n "${FAKE_SOCKET:-}" ]] && echo "{\\"Browser\\": \\"Chrome\\"}"\n' > "$WORK/bin/curl"
+# FAKE_SWAP: otra herramienta sustituye el forward mientras cdp espera la respuesta.
+cat > "$WORK/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+[[ -n "${FAKE_SWAP:-}" ]] && echo "SER $FAKE_SWAP" > "$FAKE/SER1/forward"
+[[ -n "${FAKE_SOCKET:-}" ]] && echo '{"Browser": "Chrome"}'
+STUB
 chmod +x "$WORK/bin/adb" "$WORK/bin/sleep" "$WORK/bin/curl"; export PATH="$WORK/bin:$PATH"
 
 P="$FAKE/SER1"
@@ -133,9 +138,59 @@ new_phone; run cdp; ok "cdp sin respuesta retira su forward" test ! -s "$P/forwa
 new_phone; FAKE_SOCKET=1 run cdp; ok "cdp con respuesta sale con 0 y deja el forward" has "$P/forward" "$D"
 run down; ok "down retira el forward de cdp" test "$RC:$(wc -c < "$P/forward" | tr -d ' ')" = 0:0
 
+# --- túnel sustituido por otra herramienta: se conserva, se avisa y se olvida
+REMOVED="--remove"
+STATE="$TMPDIR/adb-device-testing.SER1.state"
+new_phone; run up 8080 9000; printf 'SER tcp:8080 tcp:3000\nSER tcp:9000 tcp:9000\n' > "$P/reverse"
+run down
+ok "reverse sustituido: down sale con 0" test "$RC" -eq 0
+ok "reverse sustituido: se conserva" has "$P/reverse" "tcp:8080 tcp:3000"
+ok "reverse sustituido: el propio sí se retira" not has "$P/reverse" "tcp:9000"
+ok "reverse sustituido: avisa con el destino actual" grep -q 'tcp:8080.*tcp:3000' <<<"$OUT"
+ok "reverse sustituido: no dice restauración completa" not grep -q 'restauración completa' <<<"$OUT"
+ok "reverse sustituido: indica cuántos se conservaron" grep -q 'conservé 1 ' <<<"$OUT"
+ok "reverse sustituido: el ajuste se restaura" test "$(cat "$P/stay")" = 3
+: > "$P/log"; run down
+ok "reverse sustituido: el segundo down no hace nada" test "$RC:$(grep -c -- "$REMOVED" "$P/log")" = 0:0
+ok "reverse sustituido: y dice que no hay nada anotado" grep -q 'nada que deshacer' <<<"$OUT"
+new_phone; FAKE_SOCKET=1 run cdp; echo "SER tcp:9222 tcp:4000" > "$P/forward"
+run down
+ok "forward sustituido: down sale con 0 y lo conserva" test "$RC:$(cat "$P/forward")" = "0:SER tcp:9222 tcp:4000"
+ok "forward sustituido: avisa con el destino actual" grep -q 'tcp:9222.*tcp:4000' <<<"$OUT"
+run down; ok "forward sustituido: el segundo down no hace nada" grep -q 'nada que deshacer' <<<"$OUT"
+new_phone; FAKE_SOCKET=1 run cdp; : > "$P/forward"
+run down; ok "un forward que ya no existe no es un fallo" test "$RC" -eq 0
+new_phone; FAKE_SWAP="tcp:9222 tcp:4000" run cdp
+ok "cdp sin respuesta conserva un forward sustituido" test "$RC:$(cat "$P/forward")" = "1:SER tcp:9222 tcp:4000"
+ok "cdp sin respuesta olvida el forward sustituido" test ! -e "$STATE"
+
+# --- si no se puede listar o retirar, queda pendiente y el reintento vuelve a comprobar el destino
+new_phone; run up 8080; : > "$P/log"
+FAKE_FAIL='^reverse --list' run down
+ok "sin lista: down sale distinto de 0" test "$RC" -ne 0
+ok "sin lista: no retira a ciegas" not has "$P/log" "$REMOVED"
+ok "sin lista: conserva túnel y estado" test "$(cat "$P/reverse"):$(cat "$STATE" 2>/dev/null)" = "SER tcp:8080 tcp:8080:reverse=8080 tcp:8080"
+run down; ok "sin lista: el reintento retira" test "$RC:$(cat "$P/reverse")" = 0:
+new_phone; run up 8080; FAKE_FAIL='^reverse --remove' run down
+ok "--remove fallido: sale distinto de 0 y queda anotado" test "$RC:$(cat "$STATE")" = "1:reverse=8080 tcp:8080"
+echo "SER tcp:8080 tcp:3000" > "$P/reverse"; run down
+ok "sustituido antes del reintento: se conserva" test "$RC:$(cat "$P/reverse")" = "0:SER tcp:8080 tcp:3000"
+
+# --- estado del formato anterior, sin destino
+old_state() { new_phone; printf 'reverse=8080\nforward=9222\n' > "$STATE"; echo "SER tcp:8080 $1" > "$P/reverse"; echo "SER tcp:9222 $2" > "$P/forward"; }
+old_state tcp:8080 localabstract:chrome_devtools_remote; run down
+ok "formato anterior: retira los propios" test "$RC:$(cat "$P/reverse" "$P/forward")" = 0:
+ok "formato anterior: restauración completa" grep -q 'restauración completa' <<<"$OUT"
+old_state tcp:3000 tcp:4000; run down
+ok "formato anterior: conserva los sustituidos" test "$RC:$(cat "$P/reverse" "$P/forward")" = $'0:SER tcp:8080 tcp:3000\nSER tcp:9222 tcp:4000'
+ok "formato anterior: cuenta los conservados" grep -q 'conservé 2 ' <<<"$OUT"
+old_state tcp:8080 localabstract:chrome_devtools_remote; run cdp
+ok "formato anterior: cdp sin respuesta retira y olvida su forward" test "$(cat "$P/forward"):$(cat "$STATE")" = ":reverse=8080"
+
 # --- --help muestra el uso completo y no toca el teléfono
 new_phone; run --help
 ok "la ayuda describe down" grep -q 'adb-phone.sh down' <<<"$OUT"
+ok "la ayuda explica los túneles sustituidos y no muestra código" test "$(grep -c 'sustituyó' <<<"$OUT"):$(grep -c 'set -euo' <<<"$OUT")" = 1:0
 
 echo "$passed passed, $failed failed"
 (( failed == 0 ))

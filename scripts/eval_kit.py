@@ -26,7 +26,7 @@ Uso:
 Códigos de salida de `run`:
   0      casos ejecutados (con --fail-on-miss: sin fallos ni errores)
   1      --fail-on-miss con algún caso fallido o con error
-  2      uso inválido o todos los casos terminaron en error
+  2      uso inválido, informe que no se pudo guardar o todos los casos con error
   128+N  interrumpido por la señal N (130 con Ctrl-C, 143 con SIGTERM)
 
 Requiere: Python 3.9+ y PyYAML (pip install pyyaml).
@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import errno
 import json
 import math
 import os
@@ -42,10 +43,12 @@ import re
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -729,6 +732,86 @@ def unique_report_path(base: Path) -> Path:
     return candidate
 
 
+def check_destination(path: Path) -> tuple[Path, os.stat_result | None]:
+    """Comprueba que `path` se puede escribir, sin alterarlo; si no, OSError.
+
+    Devuelve la ruta real (sin enlaces simbólicos) y su estado, None si no existe.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    real = Path(os.path.realpath(path))
+    try:
+        info = os.stat(path)
+    except FileNotFoundError:
+        with open(real, "xb"):
+            pass
+        real.unlink()
+        return real, None
+    if stat.S_ISDIR(info.st_mode):
+        raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(path))
+    if not stat.S_ISREG(info.st_mode):   # abrir un FIFO sin lector bloquearía
+        if not os.access(path, os.W_OK):
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(path))
+        return path, info                # /dev/stdout no tiene ruta real si es una tubería
+    with open(path, "ab"):
+        pass
+    return real, info
+
+
+def overwrite(path: Path, data: bytes) -> None:
+    """Reescribe un archivo en su sitio; si falla, repone el contenido anterior."""
+    previous = path.read_bytes()
+
+    def put(content: bytes) -> None:
+        with open(path, "r+b") as fh:
+            fh.write(content)
+            fh.truncate()
+
+    try:
+        put(data)
+    except OSError:
+        put(previous)
+        raise
+
+
+def save_report(path: Path, content: str) -> None:
+    """Guarda el informe entero o deja intacto el anterior (OSError)."""
+    data = content.encode("utf-8", "backslashreplace")
+    real, info = check_destination(path)   # os.replace saltaría un 0444
+    if info is not None and not stat.S_ISREG(info.st_mode):
+        real.write_bytes(data)
+        return
+    tmp = real.with_name(f".eval-kit-{uuid.uuid4().hex}.tmp")
+    try:
+        with open(tmp, "xb") as fh:        # no mkstemp: ignoraría umask
+            if info is not None:
+                os.chmod(tmp, stat.S_IMODE(info.st_mode))
+            fh.write(data)
+        os.replace(tmp, real)
+    except OSError as exc:
+        # La carpeta no admite el reemplazo, pero el archivo existente sí se puede escribir.
+        if info is None or exc.errno not in (errno.EACCES, errno.EPERM, errno.EROFS, errno.EBUSY):
+            raise
+        overwrite(real, data)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def recover_report(content: str, suffix: str) -> None:
+    """Último recurso tras evaluar: carpeta temporal del sistema y, si no, stdout."""
+    data = content.encode("utf-8", "backslashreplace")
+    name = None
+    try:
+        fd, name = tempfile.mkstemp(prefix="eval-kit-informe-", suffix=suffix)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        print(f"Informe recuperado en {name}", file=sys.stderr)
+    except OSError as exc:
+        if name is not None:
+            Path(name).unlink(missing_ok=True)
+        print(f"ERROR: tampoco se pudo guardar en la carpeta temporal: {exc}", file=sys.stderr)
+        print(data.decode("utf-8"), end="")
+
+
 def installed_paths(skill: str, runner: str = DEFAULT_RUNNER) -> list[Path]:
     home = Path.home()
     cwd = Path.cwd()
@@ -816,16 +899,19 @@ def cmd_run(root: Path, skill: str, model: str | None, which: str, timeout: floa
             print(f"[{case_id} {group}] {shlex.join(run_command(prompt, model, runner, timeout))}")
         return 0
 
-    out_path = Path(out) if out and out != "-" else None
-    if out_path is not None:   # antes de gastar una sola llamada al modelo
+    def destination() -> Path:
+        if out:
+            return Path(out)
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S")
+        return unique_report_path(sdir / "runs" / f"{stamp}.md")
+
+    to_stdout = out == "-" or (json_out and not out)
+    if not to_stdout:   # antes de gastar una sola llamada al modelo
         try:
-            out_path.parent.mkdir(parents=True, exist_ok=True)
+            check_destination(destination())
         except OSError as exc:
-            print(f"ERROR: --out no se puede escribir: {exc}", file=sys.stderr)
-            return 2
-        if out_path.is_dir():
-            print(f"ERROR: --out debe ser un archivo, no una carpeta: {out_path}",
-                  file=sys.stderr)
+            what = "--out" if out else f"evals/{skill}/runs/"
+            print(f"ERROR: {what} no se puede escribir: {exc}", file=sys.stderr)
             return 2
 
     guard = SignalGuard()
@@ -840,19 +926,16 @@ def cmd_run(root: Path, skill: str, model: str | None, which: str, timeout: floa
 
     content = render_run_json(skill, model, results, install_warning, runner) if json_out \
         else render_run_markdown(skill, model, results, install_warning, runner)
-    if out == "-":
-        print(content, end="")
-    elif out_path is not None:
-        out_path.write_text(content, encoding="utf-8")
-        print(f"Resultados guardados en {out_path}")
-    elif json_out:
+    if to_stdout:
         print(content, end="")
     else:
-        stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S")
-        runs = sdir / "runs"
-        runs.mkdir(parents=True, exist_ok=True)
-        path = unique_report_path(runs / f"{stamp}.md")
-        path.write_text(content, encoding="utf-8")
+        try:
+            path = destination()
+            save_report(path, content)
+        except OSError as exc:
+            print(f"ERROR: no se pudo guardar el informe: {exc}", file=sys.stderr)
+            recover_report(content, ".json" if json_out else ".md")
+            return 2
         print(f"Resultados guardados en {path}")
 
     if all(result.error for result in results):

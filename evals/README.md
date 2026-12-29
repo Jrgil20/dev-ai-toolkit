@@ -94,7 +94,7 @@ con 2 y un mensaje accionable.
 |---|---|
 | 0 | casos ejecutados; con `--fail-on-miss`, además sin fallos ni errores |
 | 1 | `--fail-on-miss` y algún caso falló o dio error |
-| 2 | uso inválido, o todos los casos dieron error |
+| 2 | uso inválido, el informe no se pudo guardar, o todos los casos dieron error |
 | 128+N | interrumpido por la señal N (130 con Ctrl-C); termina la CLI y no guarda resultados |
 
 **Qué mide**: activación en `must_trigger` (debe disparar) y `must_not_trigger` (no
@@ -112,6 +112,9 @@ corrida final.
 **Salida**: por defecto escribe `evals/<skill>/runs/YYYY-MM-DD-HHMMSS.md` y nunca
 sobrescribe (sufija `-2`, `-3`… si coincide el segundo). `--out -` imprime a stdout,
 `--out PATH` escribe en esa ruta y `--json` emite el resultado legible por máquina.
+El destino se comprueba antes del primer caso. Si aun así falla al guardar, el informe
+anterior queda intacto, el nuevo va a la carpeta temporal del sistema (la ruta sale por
+stderr) o, en último caso, a stdout, y el comando sale 2.
 Sin `--fail-on-miss` el comando reporta y sale 0; con el flag sale 1 si hay mismatch.
 
 **Aislamiento de efectos secundarios**: el runner exporta `PAPERCUTS_ROOT=<directorio

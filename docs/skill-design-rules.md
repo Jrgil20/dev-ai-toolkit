@@ -41,7 +41,9 @@ El resto de la calidad (precisión de los pasos, utilidad real, evaluación con 
 
 ## Idioma de los skills
 
-Convención del repo; el linter no la comprueba.
+Convención del repo. `toolkit.py validate` comprueba solo que `metadata.lang` sea `es` o `en`. Queda a
+revisión humana si el cuerpo está de verdad en ese idioma, qué cuenta como reescritura mayor y si la
+`description` conserva los disparadores en español.
 
 | Contenido | Idioma |
 |---|---|

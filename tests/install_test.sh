@@ -132,13 +132,27 @@ detected() {  # detected <env> <dir>: prints the detected stacks
     sed -n 's/^Stacks detectados en .*: //p'
 }
 expect_stack() {  # expect_stack <case> <file> <expected>; content on stdin
-  local dir="$WORK/detect/$1" got env
+  local dir="$WORK/detect/$1" got code env
   mkdir -p "$dir"; cat > "$dir/$2"
   for env in tomllib old none; do
     got="$(detected "$env" "$dir")"
-    check "detección ($env) $1: esperado '$3', obtenido '$got'" test "$got" = "$3"
+    code=$?   # the installer's own code, thanks to pipefail
+    check "detección ($env) $1: código esperado 0, obtenido $code" test "$code" -eq 0
+    check "detección ($env) $1: texto esperado '$3', obtenido '$got'" test "$got" = "$3"
   done
 }
+
+# Self-test: an installer that prints the right stacks but exits 7 must fail only the code check.
+printf '#!/usr/bin/env bash\n"$BASH" %q "$@"\nexit 7\n' "$INSTALL" > "$WORK/exit7.sh"
+self="$(INSTALL="$WORK/exit7.sh"; passed=0; failed=0
+  expect_stack exit7 requirements.txt supabase <<<supabase
+  echo "passed=$passed failed=$failed")"
+for env in tomllib old none; do
+  check "autoprueba ($env): detecta el código 7" contains "$self" \
+    "FAIL: detección ($env) exit7: código esperado 0, obtenido 7"
+done
+check "autoprueba: ningún fallo de texto" lacks "$self" "exit7: texto"
+check "autoprueba: 3 textos bien y 3 códigos mal" contains "$self" "passed=3 failed=3"
 
 expect_stack pep621 pyproject.toml supabase <<<$'[project]\ndependencies = ["supabase>=2"]'
 expect_stack pep621-multiline pyproject.toml supabase <<<$'[project]\ndependencies = [ # nota ]\n  "flask",\n  \'Supabase[x]>=2 ; python_version > "3.9"\',\n]'
