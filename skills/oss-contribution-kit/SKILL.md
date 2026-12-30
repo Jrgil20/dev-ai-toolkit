@@ -1,6 +1,6 @@
 ---
 name: oss-contribution-kit
-description: "Add ways to contribute to the user's own open source project: star badge, help-test badge and form, bug and idea forms, CONTRIBUTING.md and rules for AI agents, chosen to fit the project. Use when the maintainer says «agrega formas de colaborar a este proyecto», «pon el badge de danos una estrella», «quiero que la gente ayude a probar», «prepara el repo para recibir colaboradores», or asks to make a repo contributor-friendly. Not for sending a contribution to dev-ai-toolkit (toolkit-contribute) or for contributing to someone else's project."
+description: "Contribution kit for an open source project the user maintains. Use when the maintainer wants stars («pon el badge de danos una estrella»), testers («quiero que la gente ayude a probar»), or a repo ready for contributors («agrega formas de colaborar», «prepara el repo para recibir colaboradores»). To report something to dev-ai-toolkit itself, use toolkit-contribute."
 metadata:
   added: "2026-12-30"
   updated: "2026-12-30"
@@ -35,30 +35,34 @@ Pick two or three. Asking for everything makes each request weaker.
 
 ## Process (fixed order)
 
-1. **Read the project.** Check the README language, license, existing `CONTRIBUTING`, issue forms and
-   whether the repository is public. If it is private, say the badges and forms will not work for visitors.
-2. **Propose the set** with one reason per request, and confirm it unless the user already chose.
-3. **Preview.** Expected: exit 0, a diff and «Nada se ha escrito».
+1. **Read the project.** Done when you can state its README language, its license, whether it is public,
+   and which contribution files it already has. In a private repository, visitors cannot use the badges
+   or forms: say so before continuing.
+2. **Agree on the set.** Propose two or three requests with one reason each. Done when the maintainer
+   has chosen them; if the request already named them, that is the choice.
+3. **Preview.** Done when the command exits 0 with a diff and «Nada se ha escrito».
    ```bash
    SKILL_DIR="/path/to/oss-contribution-kit"  # folder that contains this SKILL.md
    python3 "$SKILL_DIR/scripts/contribution_kit.py" --root . --ask star,test --lang es
    ```
    Add `--security` only if the maintainer will enable private vulnerability reporting.
-4. **Resolve every «Aviso».** The script keeps existing files. Merge its rules into an existing
-   `CONTRIBUTING.md` by hand, keeping what the project already says.
-5. **Apply** the same command with `--apply` on a branch. Expected: `git diff` shows only the previewed files.
-6. **Adapt the text.** Replace the generic invitation to test with what needs testing now: feature,
-   device or version. Never invent a need; ask the maintainer.
-7. **Hand over.** Show the diff. Commit, push or open a PR only if the user asks. Forms work once they
-   are on the default branch.
+4. **Write the real need.** For `test`, ask what needs testing now: feature, device or version. Done
+   when you have the maintainer's answer, or their decision to keep the generic invitation.
+5. **Apply** the same command with `--apply` on a branch, then put that need in `CONTRIBUTING.md`: a
+   later run rewrites the README blocks and would erase it there. Done when `git diff` and
+   `git status` show only the previewed files.
+6. **Resolve every «Aviso».** Existing files are kept, so merge missing rules into them by hand. Done
+   when each notice is either fixed or listed for the maintainer.
+7. **Hand over the diff.** Done when the maintainer has seen it and knows the forms work only from the
+   default branch. Commit, push or open a PR when they ask for it.
 
-To change the requests later, run it again: it updates only its marked README blocks. It never deletes
-forms or rewrites `CONTRIBUTING.md`; list what must be removed by hand.
+To change the requests later, run it again. Forms and `CONTRIBUTING.md` from the previous set stay:
+list what must be edited or removed by hand.
 
 ## Stars
 
-A badge and one sentence are enough. GitHub forbids automated starring and rewards for engagement
-([Acceptable Use Policies](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies), section 4).
+Stars are given by people: a badge and one sentence invite them. GitHub forbids automated starring and
+rewards for engagement ([Acceptable Use Policies](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies), section 4).
 Never star a repository unless the account owner explicitly asks for that repository.
 
 ## Error recovery
