@@ -80,6 +80,7 @@ dev-ai-toolkit/
 │   ├── real-integration-testing/    # cero mocks por defecto, Testcontainers y mock-audit.sh (Capa 4)
 │   ├── verification-metrics/        # 4 métricas empíricas: catch-rate.sh y rework-rate.sh
 │   ├── log-papercut/                 # registra fricción de herramientas (scripts/papercut.sh)
+│   ├── oss-contribution-kit/         # añadir a tus proyectos badges, formularios y reglas para colaborar (scripts/contribution_kit.py)
 │   └── toolkit-contribute/           # enviar errores y mejoras a este repo, saneados y con aprobación (scripts/contribute.py)
 ├── standalone/                      # PROPIOS autocontenidos — se instalan aparte
 │   └── ai-first-security-auditor/   # auditoría + remediación (scripts/ + references/)
@@ -282,6 +283,7 @@ Sube la carpeta del skill en Configuración → Capacidades. Los subagentes no a
 | "este componente re-renderiza demasiado" (proyecto React) | `vercel-react-best-practices` (pack `react`) |
 | "esta herramienta no hace lo que dice su ayuda", "esto me hizo perder media hora" | `log-papercut` (reporte en `papercuts/<skill>/`) |
 | "quiero colaborar con el toolkit", "encontré un error en el toolkit" | `toolkit-contribute` (borrador saneado → apruebas → issue) |
+| "pon el badge de danos una estrella", "quiero que ayuden a probar mi proyecto" | `oss-contribution-kit` (tú eliges qué pedir → vista previa → aplicar) |
 
 Para forzar un skill en Claude Code: `/code-review`, `/test-strategy`, etc. Para forzar un agente: `@code-reviewer revisa los cambios de auth`.
 
