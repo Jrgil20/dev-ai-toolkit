@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Recepción de colaboraciones en CI (.github/workflows/contribution-intake.yml).
+
+  contribution_intake.py issue   etiqueta el issue del evento y deja un único comentario
+  contribution_intake.py pr      falla si un PR externo no enlaza un issue con `accepted`
+
+Lee GITHUB_EVENT_PATH y GITHUB_REPOSITORY. El texto del issue es dato: no se ejecuta, no
+llega a una shell ni se repite en el comentario. Nunca cierra ni edita issues.
+"""
+import importlib.util
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location(
+    "contribute", ROOT / "skills/toolkit-contribute/scripts/contribute.py")
+contribute = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(contribute)
+
+MARKER = "<!-- contribution-intake -->"
+BOT = "github-actions[bot]"
+TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
+KIND_LABEL = {"error": "bug", "mejora": "enhancement"}
+LABELS = {
+    "needs-triage": ("FBCA04", "Completo y pendiente de revisión"),
+    "needs-info": ("D4C5F9", "Falta información para poder revisarlo"),
+    "sensitive-data": ("B60205", "Puede contener secretos o datos personales"),
+    "accepted": ("0E8A16", "Aprobado: se puede enviar un PR"),
+}
+
+
+def gh(*args, stdin=None):
+    return subprocess.run(["gh", *args], input=stdin, text=True, check=True,
+                          stdout=subprocess.PIPE, timeout=60).stdout
+
+
+def evaluate(issue, action, known):
+    """Decide (añadir, quitar, comentario). Función pura: no llama a GitHub."""
+    title, body = issue.get("title") or "", issue.get("body") or ""
+    current = {label["name"] for label in issue.get("labels", [])}
+    trusted = issue.get("author_association") in TRUSTED
+    kind, fields = contribute.parse(body)
+    _, found = contribute.sanitize(title + "\n" + body)
+    if kind is None and trusted and not found and "sensitive-data" not in current:
+        return set(), set(), None   # notas del mantenedor: formato libre
+
+    problems = []
+    if kind is None and not trusted:
+        problems.append("No sigue ningún formulario. Dile a tu agente «quiero colaborar con dev-ai-toolkit» "
+                        "o usa los encabezados de un formulario de issue.")
+    elif kind:
+        problems += [f"Falta completar «{label}»." for label in contribute.missing(kind, fields)]
+        component = fields.get("component", "")
+        if contribute.filled(component) and component not in known:
+            problems.append("«Skill o componente» no coincide con ninguna carpeta del toolkit; si no lo sabes, pon `otro`.")
+
+    add, remove = set(), set()
+    if kind:
+        add.add(KIND_LABEL[kind])
+    if problems:
+        add.add("needs-info")
+        remove.add("needs-triage")
+    else:
+        remove.add("needs-info")
+        if kind and "accepted" not in current and (action != "edited" or "needs-info" in current):
+            add.add("needs-triage")
+    (add if found else remove).add("sensitive-data")
+
+    lines = [MARKER]
+    if found:
+        lines += ["**Posibles datos sensibles:** " + ", ".join(sorted(found)) + ".", "",
+                  "Edita el issue para quitarlos. Si hay una credencial real, **revócala ya**: "
+                  "el historial de ediciones es público y borrar el texto no basta.", ""]
+    if problems:
+        lines += ["Para poder revisarlo:", "", *[f"- {p}" for p in problems], "",
+                  "Edita el issue y esta revisión se repite sola."]
+    elif not found:
+        lines.append("Gracias. El reporte está completo y queda en la cola de revisión. "
+                     "Antes de preparar un PR, espera la etiqueta `accepted`.")
+    return add - current, remove & current, "\n".join(lines).strip() + "\n"
+
+
+def run_issue(event, repo):
+    issue = event["issue"]
+    number = str(issue["number"])
+    known = contribute.components(ROOT)
+    add, remove, comment = evaluate(issue, event.get("action"), known)
+    if comment is None:
+        print("Issue de formato libre del mantenedor; nada que hacer.")
+        return 0
+    for name, (color, description) in LABELS.items():
+        gh("label", "create", name, "-R", repo, "--color", color, "--description", description, "--force")
+    labels = f"repos/{repo}/issues/{number}/labels"
+    if add:
+        gh("api", "-X", "POST", labels, "--input", "-", stdin=json.dumps({"labels": sorted(add)}))
+    for name in sorted(remove):
+        gh("api", "-X", "DELETE", f"{labels}/{name}")
+    pages = json.loads(gh("api", "--paginate", "--slurp", f"repos/{repo}/issues/{number}/comments?per_page=100"))
+    mine = [c for page in pages for c in page
+            if c["user"]["login"] == BOT and c["body"].startswith(MARKER)]
+    payload = json.dumps({"body": comment})
+    if not mine:
+        gh("api", "-X", "POST", f"repos/{repo}/issues/{number}/comments", "--input", "-", stdin=payload)
+    elif mine[0]["body"].strip() != comment.strip():
+        gh("api", "-X", "PATCH", f"repos/{repo}/issues/comments/{mine[0]['id']}", "--input", "-", stdin=payload)
+    print(f"#{number}: +{sorted(add)} -{sorted(remove)}")
+    return 0
+
+
+def run_pr(event, repo):
+    pull = event["pull_request"]
+    if pull.get("author_association") in TRUSTED or pull["user"]["login"] == "dependabot[bot]":
+        print("PR del mantenedor o de Dependabot: no necesita issue.")
+        return 0
+    body = re.sub(r"<!--.*?-->", "", pull.get("body") or "", flags=re.S)
+    numbers = re.findall(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|cierra|issue)\s*:?\s+#(\d+)\b", body, re.I)
+    for number in dict.fromkeys(numbers[:5]):
+        try:
+            issue = json.loads(gh("api", f"repos/{repo}/issues/{number}"))
+        except subprocess.CalledProcessError:
+            continue
+        if ("pull_request" not in issue and issue["state"] == "open"
+                and "accepted" in {label["name"] for label in issue["labels"]}):
+            print(f"Enlaza el issue aceptado #{number}.")
+            return 0
+    print("::error::Este PR no enlaza un issue abierto con la etiqueta `accepted`. Abre primero el issue y, "
+          "cuando se acepte, escribe «Closes #N» en la descripción (CONTRIBUTING.md).")
+    return 1
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1] not in ("issue", "pr"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    event = json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+    return (run_issue if sys.argv[1] == "issue" else run_pr)(event, os.environ["GITHUB_REPOSITORY"])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

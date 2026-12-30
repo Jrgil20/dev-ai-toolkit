@@ -1,0 +1,58 @@
+name: Reportar un error
+description: Algo del toolkit falla o no hace lo que dice su documentación.
+title: "[error] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Más fácil: dile a tu agente **«quiero colaborar con dev-ai-toolkit»** y lo rellena contigo.
+        Este issue es público: quita secretos, correos, rutas personales y nombres de clientes.
+  - type: input
+    id: component
+    attributes:
+      label: Skill o componente
+      description: "Nombre de la carpeta del skill (por ejemplo, agy), o install-sh, scripts, docs, evals, adapters, ci, nuevo-skill, otro."
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: Qué ocurrió
+      description: "Comando exacto y las líneas de salida que lo prueban. Sin logs completos."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Qué esperabas
+      description: "Qué promete la ayuda o la documentación."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir
+      description: "Los mínimos para que otra persona lo repita."
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Workaround
+      description: "Cómo seguiste trabajando, si pudiste."
+    validations:
+      required: false
+  - type: textarea
+    id: fix
+    attributes:
+      label: Arreglo propuesto
+      description: "Opcional."
+    validations:
+      required: false
+  - type: textarea
+    id: environment
+    attributes:
+      label: Entorno
+      description: "Agente, sistema operativo y versión del toolkit (git rev-parse --short HEAD)."
+    validations:
+      required: false

@@ -429,3 +429,4 @@ fi
 echo ""
 echo "Resumen: $installed nuevos, $ok ya estaban, $skipped omitidos por colisión."
 echo "Verifica en Claude Code con: /skills  y  /agents"
+echo "¿Un error o una idea? Dile a tu agente: «quiero colaborar con dev-ai-toolkit» (nada se envía sin tu aprobación)."

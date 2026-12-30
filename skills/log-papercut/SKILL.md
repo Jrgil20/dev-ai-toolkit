@@ -3,8 +3,8 @@ name: log-papercut
 description: "Registra fricción real de herramientas y flujos de trabajo (comando roto, flag inexistente, salida 0 con error, resultado silenciosamente vacío) como un reporte estructurado y versionado en papercuts/, con workaround y fix propuesto. Usar cuando una herramienta falla, cuando el usuario pide «registra un papercut» o «anota esta fricción», cuando aparece un workaround que oculta un defecto, o cuando un comando no se comporta como dice su ayuda."
 metadata:
   added: "2026-12-02"
-  updated: "2026-12-28"
-  review-by: "2027-06-28"
+  updated: "2026-12-30"
+  review-by: "2027-06-30"
   volatility: "tooling"
   status: "active"
   lang: "es"
@@ -46,6 +46,7 @@ Un **papercut** es una fricción pequeña y reproducible: la herramienta no hace
    El script sale con 1 e imprime la ruta si el skill ya tiene un reporte sin cerrar (`open` o `triaged`) con el mismo título, sin distinguir mayúsculas, tildes ni puntuación. No detecta la misma causa con otro título: eso lo resuelve el paso 5.
 7. **Verificar el archivo creado.** Revisa la ruta impresa, que el estado sea `open` y que no haya secretos, tokens ni rutas personales.
 8. **Devolver la ruta** al usuario y el siguiente paso: triage según `papercuts/README.md`. No cierres el reporte tú mismo.
+9. **Sugerir compartirlo, una sola vez.** Si la fricción es de un componente de dev-ai-toolkit, menciona que puede enviarla al proyecto con `toolkit-contribute` (`--from-papercut <ruta>`). Si no responde o dice que no, no insistas; nunca la envíes por tu cuenta.
 
 ## Recuperación de errores (si algo falla)
 

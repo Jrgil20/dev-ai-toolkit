@@ -2,6 +2,17 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-30 — Colaboración guiada por el agente
+
+### Agregado
+- `skills/toolkit-contribute`: con «quiero colaborar con dev-ai-toolkit», el agente prepara un reporte de error o una propuesta de mejora, sanea secretos y datos personales, muestra el texto exacto y solo lo envía con aprobación. Guarda un registro local de borradores y envíos.
+- `CONTRIBUTING.md`, `SECURITY.md`, formularios de issue y plantilla de PR.
+- `.github/workflows/contribution-intake.yml` y `scripts/contribution_intake.py`: etiquetan cada issue, piden lo que falta, avisan de posibles datos sensibles y exigen un issue `accepted` en los PR externos.
+- Suites `contribute` y `contribution_intake`.
+
+### Cambiado
+- `install.sh`, `README.md` y `skills/log-papercut` sugieren la vía de colaboración.
+
 ## 2026-12-29 — Cierre de A-02 y A-06 tras la verificación de Astra
 
 ### Corregido

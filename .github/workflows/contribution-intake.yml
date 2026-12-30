@@ -1,0 +1,50 @@
+name: contribution-intake
+
+# Ordena lo que llega de fuera: clasifica y etiqueta issues, avisa de datos sensibles y
+# exige un issue aceptado antes de un PR externo. Reglas: CONTRIBUTING.md.
+on:
+  issues:
+    types: [opened, edited, reopened]
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contribution-intake-${{ github.event_name }}-${{ github.event.issue.number || github.event.pull_request.number }}
+
+jobs:
+  issue:
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true        # los skills de external/ también son componentes válidos
+      - name: Clasificar y etiquetar
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/contribution_intake.py issue
+
+  # Ejecuta código del PR: solo lectura.
+  pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Comprobar que enlaza un issue aceptado
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/contribution_intake.py pr

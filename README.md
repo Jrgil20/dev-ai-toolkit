@@ -4,6 +4,14 @@ Base personal de **skills** (portables) y **subagentes** (adaptadores por herram
 
 📋 **[CATALOG.md](CATALOG.md)** — inventario completo con fechas y estado de vigencia (✅ vigente · ⚠️ por vencer · ⛔ vencido · 🚧 incompleto).
 
+## Colaborar
+
+¿Encontraste un error o tienes una idea? Díselo a tu agente:
+
+> quiero colaborar con dev-ai-toolkit
+
+El skill [`toolkit-contribute`](skills/toolkit-contribute/SKILL.md) hace las preguntas necesarias, oculta secretos y datos personales, te muestra el texto exacto y solo lo envía si lo apruebas. También puedes usar los [formularios de issue](https://github.com/Jrgil20/dev-ai-toolkit/issues/new/choose). Reglas en [CONTRIBUTING.md](CONTRIBUTING.md); vulnerabilidades, en privado según [SECURITY.md](SECURITY.md).
+
 ## Filosofía
 
 1. **Skills como ciudadanos de primera clase.** Siguen el estándar [Agent Skills](https://agentskills.io/specification) (`SKILL.md` con frontmatter `name` + `description`), portable entre herramientas. Contienen el *conocimiento y los procedimientos*; nunca dependen de una herramienta.
@@ -18,14 +26,17 @@ Base personal de **skills** (portables) y **subagentes** (adaptadores por herram
 ```
 dev-ai-toolkit/
 ├── README.md · CATALOG.md (generado) · CHANGELOG.md
+├── CONTRIBUTING.md · SECURITY.md    # cómo colaborar y cómo reportar vulnerabilidades
 ├── install.sh                       # symlinks → ~/.claude/ (o ./.claude con --project)
 ├── verify-pipeline.conf             # pipeline anti-slop dogfooding de este repositorio
 ├── scripts/
 │   ├── toolkit.py                   # validate (spec + fechas + vencidos) · catalog · external
 │   ├── skill_lint.py                # linter de diseño de skills propios
 │   ├── eval_kit.py                  # valida evals y genera hojas de ejecución
-│   └── skill_usage.py               # telemetría local de invocaciones (fuera del repo)
+│   ├── skill_usage.py               # telemetría local de invocaciones (fuera del repo)
+│   └── contribution_intake.py       # CI: etiqueta issues y exige issue aceptado en PR externos
 ├── .github/workflows/skills-health.yml  # valida en PR + issue mensual con lo vencido/atrasado
+├── .github/workflows/contribution-intake.yml  # recepción de issues y PR externos (formularios en ISSUE_TEMPLATE/)
 ├── .github/dependabot.yml           # PR mensual si un submódulo de external/ tiene cambios
 ├── docs/
 │   ├── maintenance.md               # política de fechas, revisión y re-sync de vendor/
@@ -68,7 +79,8 @@ dev-ai-toolkit/
 │   ├── mutation-testing/            # mutación incremental + reporte de sobrevivientes (Capa 3)
 │   ├── real-integration-testing/    # cero mocks por defecto, Testcontainers y mock-audit.sh (Capa 4)
 │   ├── verification-metrics/        # 4 métricas empíricas: catch-rate.sh y rework-rate.sh
-│   └── log-papercut/                 # registra fricción de herramientas (scripts/papercut.sh)
+│   ├── log-papercut/                 # registra fricción de herramientas (scripts/papercut.sh)
+│   └── toolkit-contribute/           # enviar errores y mejoras a este repo, saneados y con aprobación (scripts/contribute.py)
 ├── standalone/                      # PROPIOS autocontenidos — se instalan aparte
 │   └── ai-first-security-auditor/   # auditoría + remediación (scripts/ + references/)
 ├── external/                        # TERCEROS como submódulos git (siguen la rama upstream)
@@ -269,6 +281,7 @@ Sube la carpeta del skill en Configuración → Capacidades. Los subagentes no a
 | "agrega una función serverless y redirecciones" (proyecto en Netlify) | `netlify-functions`, `netlify-config` (pack `netlify`) |
 | "este componente re-renderiza demasiado" (proyecto React) | `vercel-react-best-practices` (pack `react`) |
 | "esta herramienta no hace lo que dice su ayuda", "esto me hizo perder media hora" | `log-papercut` (reporte en `papercuts/<skill>/`) |
+| "quiero colaborar con el toolkit", "encontré un error en el toolkit" | `toolkit-contribute` (borrador saneado → apruebas → issue) |
 
 Para forzar un skill en Claude Code: `/code-review`, `/test-strategy`, etc. Para forzar un agente: `@code-reviewer revisa los cambios de auth`.
 
