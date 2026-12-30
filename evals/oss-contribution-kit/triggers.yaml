@@ -1,0 +1,12 @@
+# Disparadores redactados contra la description de skills/oss-contribution-kit/SKILL.md.
+must_trigger:
+  - "agrega a mi proyecto open source un badge para que nos den una estrella"
+  - "quiero que la gente me ayude a probar esta app, prepara el repo"
+  - "prepara este repo para recibir colaboradores"
+  - "make this repo contributor-friendly"
+must_not_trigger:
+  - "quiero colaborar con dev-ai-toolkit"
+  - "quiero contribuir a React, ¿por dónde empiezo?"
+  - "agrega un badge de cobertura de tests"
+notes: >-
+  Este skill es para quien mantiene un proyecto. Enviar un reporte a dev-ai-toolkit es de toolkit-contribute.

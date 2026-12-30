@@ -30,6 +30,7 @@
 | [`log-papercut`](skills/log-papercut/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-30 | 2027-06-30 | ✅ vigente |
 | [`mutation-testing`](skills/mutation-testing/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 | [`opencode`](skills/opencode/SKILL.md) | en | tooling | 2026-12-01 | 2026-12-28 | 2027-06-28 | ✅ vigente |
+| [`oss-contribution-kit`](skills/oss-contribution-kit/SKILL.md) | en | tooling | 2026-12-30 | 2026-12-30 | 2027-06-30 | ✅ vigente |
 | [`pic-lab-sim`](skills/pic-lab-sim/SKILL.md) | es | tooling | 2026-12-06 | 2026-12-06 | 2027-06-06 | ✅ vigente |
 | [`project-inception`](skills/project-inception/SKILL.md) | es | conceptual | 2026-11-07 | 2026-12-02 | 2027-12-02 | ✅ vigente |
 | [`property-based-testing`](skills/property-based-testing/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-02 | 2027-06-02 | ✅ vigente |
