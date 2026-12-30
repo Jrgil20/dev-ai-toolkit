@@ -48,7 +48,7 @@ Usa estos subcomandos de `skills/toolkit-contribute/scripts/contribute.py`:
 4. Un PR externo enlaza un issue abierto con `accepted` («Closes #N») y cambia solo lo que ese issue describe.
 5. El PR cumple [AGENTS.md](AGENTS.md) y pasa sus controles.
 
-El repositorio todavía no tiene `LICENSE`. Hasta que la tenga, acuerda en el issue cómo se licenciará tu código antes de escribirlo.
+Al enviar un PR aceptas que tu aporte se publique bajo la [licencia MIT](LICENSE) del repositorio y confirmas que tienes derecho a compartirlo. Si incluye material de terceros, indica su origen y licencia en el issue.
 
 ## Qué pasa después
 

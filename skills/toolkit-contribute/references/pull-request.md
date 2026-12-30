@@ -4,8 +4,8 @@ Read this only when the user wants to submit code.
 
 1. **Get the issue accepted.** An external PR must link an open issue labelled `accepted`; CI fails
    otherwise. If there is no issue, create it with the main process and stop there.
-2. **Check the license.** If the repository root has no `LICENSE`, tell the user and let the maintainer
-   confirm in the issue how the code will be licensed before writing it.
+2. **Check the license.** Tell the user their code will be published under the repository's MIT
+   `LICENSE`. If it includes third-party material, state its origin and license in the issue first.
 3. **Work in a fork**, on a branch `feat/…`, `fix/…` or `docs/…`. Do not touch the installed copy:
    the symlinks of `install.sh` point to it.
 4. **Follow `AGENTS.md`** of the repository: dates, generated catalog, tests, evals and changelog.

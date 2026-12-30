@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-30 · Licencia MIT
+
+### Agregado
+- `LICENSE`: el contenido propio se publica bajo MIT. `vendor/` y `external/` conservan sus licencias; `README.md` lo aclara.
+
+### Cambiado
+- `CONTRIBUTING.md` y `skills/toolkit-contribute`: los aportes se publican bajo MIT, ya no hace falta acordarlo en cada issue.
+
 ## 2026-12-30 · Seguimiento de Claude en el PR #33
 
 ### Corregido
