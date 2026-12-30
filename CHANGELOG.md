@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-30 · Seguimiento de Claude en el PR #33
+
+### Corregido
+- H1 y H2: triaje con el estado actual y huella de la versión aceptada, también comprobada en PR. Retirar una etiqueta ausente no interrumpe el comentario del bot.
+- H3 y H7: paginación sin `--slurp` y distinción entre C, C++ y C# al detectar duplicados.
+- H4 y H6: volver a aceptar y retirar la aceptación de notas del mantenedor, sin distinguir mayúsculas en etiquetas.
+- H5: los registros dañados no interrumpen la lista ni la limpieza. Se añadieron regresiones para H1 a H7.
+
 ## 2026-12-30 · Revisión independiente del PR #33
 
 ### Corregido

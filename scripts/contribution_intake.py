@@ -7,6 +7,7 @@
 Lee GITHUB_EVENT_PATH y GITHUB_REPOSITORY. El texto del issue es dato: no se ejecuta, no
 llega a una shell ni se repite en el comentario. Nunca cierra ni edita issues.
 """
+import hashlib
 import importlib.util
 import json
 import os
@@ -35,34 +36,43 @@ LABELS = {
 
 def gh(*args, stdin=None):
     return subprocess.run(["gh", *args], input=stdin, text=True, check=True,
-                          stdout=subprocess.PIPE, timeout=60).stdout
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60).stdout
 
 
-def changed(issue, changes):
-    """Conservar la aprobación solo si se puede comprobar que el cambio es de formato."""
-    for key in ("title", "body"):
-        if key in changes:
-            old = changes[key].get("from") or ""
-            new = issue.get(key) or ""
-            if old.replace("\r\n", "\n").strip() != new.replace("\r\n", "\n").strip():
-                return True
-    return not changes
+def label_names(issue):
+    return {label["name"].casefold() for label in issue.get("labels", [])}
 
 
-def evaluate(issue, action, known, changes=None):
+def snapshot(issue):
+    values = [(issue.get(k) or "").replace("\r\n", "\n").strip() for k in ("title", "body")]
+    digest = hashlib.sha256(json.dumps(values).encode()).hexdigest()
+    return f"<!-- accepted-v1:{digest} -->"
+
+
+def bot_comment(repo, number):
+    output = gh("api", "--paginate", f"repos/{repo}/issues/{number}/comments?per_page=100")
+    return next((c for page in contribute.pages(output) for c in page
+                 if (c.get("user") or {}).get("login") == BOT
+                 and (c.get("body") or "").startswith(MARKER)), None)
+
+
+def matches(issue, comment):
+    return bool(comment and snapshot(issue) in comment["body"].splitlines())
+
+
+def evaluate(issue, action, known, *, approved=False):
     """Decide (añadir, quitar, comentario). Función pura: no llama a GitHub."""
     title, body = issue.get("title") or "", issue.get("body") or ""
-    current = {label["name"] for label in issue.get("labels", [])}
+    current = label_names(issue)
     trusted = issue.get("author_association") in TRUSTED
     kind, fields = contribute.parse(body)
     _, found = contribute.sanitize(title + "\n" + body)
-    edited = action == "edited" and changed(issue, changes or {})
-    if kind is None and trusted and not found and not current.intersection(
+    if kind is None and trusted and not found and action != "unlabeled" and not current.intersection(
             {"sensitive-data", "accepted", "needs-info", "needs-triage"}):
         return set(), set(), None   # notas del mantenedor: formato libre
 
     problems = []
-    if kind is None and (not trusted or "needs-triage" in current or "needs-info" in current):
+    if kind is None and not trusted:
         problems.append("No sigue ningún formulario. Dile a tu agente «quiero colaborar con dev-ai-toolkit» "
                         "o usa los encabezados de un formulario de issue.")
     elif kind:
@@ -75,7 +85,7 @@ def evaluate(issue, action, known, changes=None):
     if kind:
         add.add(KIND_LABEL[kind])
         remove.update(set(KIND_LABEL.values()) - add)
-    accepted = "accepted" in current and not (edited or found or problems)
+    accepted = "accepted" in current and approved and not (found or problems)
     if not accepted:
         remove.add("accepted")
     if problems:
@@ -85,7 +95,7 @@ def evaluate(issue, action, known, changes=None):
         remove.add("needs-info")
         if found or accepted:
             remove.add("needs-triage")
-        elif (kind or "accepted" in current) and (action != "edited" or
+        elif (kind or "accepted" in current or action == "unlabeled") and (action != "edited" or
                 current.intersection({"accepted", "needs-info", "sensitive-data"})):
             add.add("needs-triage")
     (add if found else remove).add("sensitive-data")
@@ -99,6 +109,7 @@ def evaluate(issue, action, known, changes=None):
         lines += ["Para poder revisarlo:", "", *[f"- {p}" for p in problems], "",
                   "Edita el issue y esta revisión se repite sola."]
     elif accepted:
+        lines.append(snapshot(issue))
         lines.append("El mantenedor aceptó el reporte. Puedes preparar un PR con `Closes #N` usando el número de este issue.")
     elif not found and ("needs-triage" in add or "needs-triage" in current):
         lines.append("Gracias. El reporte está completo y queda en la cola de revisión. "
@@ -109,10 +120,17 @@ def evaluate(issue, action, known, changes=None):
 
 
 def run_issue(event, repo):
-    issue = event["issue"]
-    number = str(issue["number"])
+    original = event["issue"]
+    number = str(original["number"])
+    issue = json.loads(gh("api", f"repos/{repo}/issues/{number}"))
+    mine = bot_comment(repo, number)
+    action = event.get("action")
+    # Un evento intermedio puede no ejecutarse. Solo un alta explícita y vigente
+    # puede fijar otra versión; los demás eventos deben coincidir con el bot.
+    granting = (action == "labeled" and (event.get("label") or {}).get("name", "").casefold() == "accepted"
+                and "accepted" in label_names(original) and snapshot(original) == snapshot(issue))
     known = contribute.components(ROOT)
-    add, remove, comment = evaluate(issue, event.get("action"), known, event.get("changes"))
+    add, remove, comment = evaluate(issue, action, known, approved=granting or matches(issue, mine))
     if comment is None:
         print("Issue de formato libre del mantenedor; nada que hacer.")
         return 0
@@ -129,15 +147,16 @@ def run_issue(event, repo):
     if add:
         gh("api", "-X", "POST", labels, "--input", "-", stdin=json.dumps({"labels": sorted(add)}))
     for name in sorted(remove):
-        gh("api", "-X", "DELETE", f"{labels}/{name}")
-    pages = json.loads(gh("api", "--paginate", "--slurp", f"repos/{repo}/issues/{number}/comments?per_page=100"))
-    mine = [c for page in pages for c in page
-            if c["user"]["login"] == BOT and c["body"].startswith(MARKER)]
+        try:
+            gh("api", "-X", "DELETE", f"{labels}/{name}")
+        except subprocess.CalledProcessError as exc:
+            if not re.search(r"\bHTTP 404\b", exc.stderr or ""):
+                raise
     payload = json.dumps({"body": comment})
     if not mine:
         gh("api", "-X", "POST", f"repos/{repo}/issues/{number}/comments", "--input", "-", stdin=payload)
-    elif mine[0]["body"].strip() != comment.strip():
-        gh("api", "-X", "PATCH", f"repos/{repo}/issues/comments/{mine[0]['id']}", "--input", "-", stdin=payload)
+    elif mine["body"].strip() != comment.strip():
+        gh("api", "-X", "PATCH", f"repos/{repo}/issues/comments/{mine['id']}", "--input", "-", stdin=payload)
     print(f"#{number}: +{sorted(add)} -{sorted(remove)}")
     return 0
 
@@ -154,13 +173,14 @@ def run_pr(event, repo):
             issue = json.loads(gh("api", f"repos/{repo}/issues/{number}"))
         except subprocess.CalledProcessError:
             continue
-        labels = {label["name"] for label in issue["labels"]}
+        labels = label_names(issue)
         if ("pull_request" not in issue and issue["state"] == "open" and "accepted" in labels
-                and not labels.intersection({"needs-info", "needs-triage", "sensitive-data"})):
+                and not labels.intersection({"needs-info", "needs-triage", "sensitive-data"})
+                and matches(issue, bot_comment(repo, number))):
             print(f"Enlaza el issue aceptado #{number}.")
             return 0
-    print("::error::Este PR no enlaza un issue abierto con la etiqueta `accepted`. Abre primero el issue y, "
-          "cuando se acepte, escribe «Closes #N» en la descripción (CONTRIBUTING.md).")
+    print("::error::Usa Closes #N con un issue abierto y aceptado en su versión actual. "
+          "Espera al bot o pide una nueva aceptación (CONTRIBUTING.md).")
     return 1
 
 

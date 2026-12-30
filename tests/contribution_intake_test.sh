@@ -68,7 +68,8 @@ idea = c.render("mejora", {"component": "otro", "problem": "a", "proposal": "b"}
 
 def judge(body, action="opened", labels=(), who="NONE", title="t"):
     return intake.evaluate({"title": title, "body": body, "author_association": who,
-                            "labels": [{"name": n} for n in labels]}, action, known)
+                            "labels": [{"name": n} for n in labels]}, action, known,
+                           approved=action == "reopened")
 
 
 check("error completo", judge(good)[:2] == ({"bug", "needs-triage"}, set()))
@@ -110,10 +111,17 @@ a = sys.argv[1:]
 stdin = sys.stdin.read() if "--input" in a else ""
 with open(os.environ["GH_LOG"], "a") as log:
     log.write(json.dumps([a, stdin]) + "\\n")
+if "DELETE" in a and os.environ.get("DELETE_ERROR"):
+    sys.exit("gh: error (HTTP "+os.environ["DELETE_ERROR"]+")")
 if a[:2] == ["label","list"]:
     print(os.environ.get("GH_LABELS","[]"))
-elif "--slurp" in a:
-    print(os.environ.get("GH_COMMENTS", "[[]]"))
+elif "--paginate" in a:
+    pages = json.loads(os.environ.get("GH_COMMENTS", "[[]]"))
+    if "--slurp" in a:
+        print(json.dumps(pages))
+    else:
+        for page in pages:
+            print(json.dumps(page))
 elif a[0] == "api" and "-X" not in a:
     issues = json.loads(os.environ.get("GH_ISSUES", "{}"))
     number = a[1].rsplit("/", 1)[1]
@@ -125,6 +133,8 @@ elif a[0] == "api" and "-X" not in a:
 
 
 def run(mode, event, **env):
+    if mode=="issue":
+        env.setdefault("GH_ISSUES",json.dumps({"5":event["issue"]}))
     (work / "event.json").write_text(json.dumps(event))
     (work / "log").write_text("")
     result = subprocess.run([sys.executable, "-B", str(script), mode], text=True, capture_output=True,
@@ -145,7 +155,15 @@ r, calls = run("issue",event,GH_LABELS=json.dumps([{"name":name} for name in int
 check("B-02: solo crea la ausente", [a[2] for a,_ in calls if a[:2]==["label","create"]] == ["accepted"])
 edited = dict(event,action="edited",changes={"body":{"from":good+"  "}},
               issue=dict(event["issue"],labels=[{"name":"accepted"},{"name":"bug"}]))
-r,calls = run("issue",edited)
+def approval_for(item):
+    ev = dict(event,action="labeled",label={"name":"accepted"},issue=item)
+    r,calls = run("issue",ev)
+    return json.dumps([[{"id":9,"user":{"login":intake.BOT},"body":json.loads(data)["body"]}
+                        for a,data in calls if "POST" in a and a[3].endswith("/comments")]])
+
+approved = approval_for(edited["issue"])
+check("H1: se registra la versión aceptada", "accepted-v1:" in approved)
+r,calls = run("issue",edited,GH_COMMENTS=approved)
 check("M-01: espacios conservan aceptación", r.returncode==0 and not any("DELETE" in a for a,_ in calls))
 for key in ("title","body"):
     r,calls = run("issue",dict(edited, changes={key:{"from":"otro contenido"}}))
@@ -164,13 +182,43 @@ r, calls = run("issue", event, GH_COMMENTS=json.dumps([[{**mine, "user": {"login
 check("issue: no confía en el marcador de otra persona", not any("PATCH" in x[0] for x in calls)
       and len([x for x in calls if "POST" in x[0]]) == 2)
 
-ok = {"state": "open", "labels": [{"name": "accepted"}],"body":good}
+ok = dict(edited["issue"],state="open")
+new_body = good.replace("\n\na\n","\n\notro fallo\n")
+latest = dict(ok,body=new_body)
+def removed(calls):
+    return any("DELETE" in a and a[-1].casefold().endswith("/accepted") for a,_ in calls)
+
+r,calls = run("issue",dict(edited,issue=latest,changes={"body":{"from":new_body+" "}}),GH_COMMENTS=approved)
+check("H1: edición intermedia perdida",r.returncode==0 and removed(calls))
+r,calls = run("issue",edited,GH_COMMENTS=approval_for(latest),GH_ISSUES=json.dumps({"5":latest}))
+check("H1: no invalida una reaprobación más reciente",r.returncode==0 and not removed(calls))
+r,calls = run("issue",accepted_event,GH_ISSUES=json.dumps({"5":latest}))
+check("H1: evento de aceptación anterior al texto actual",r.returncode==0 and removed(calls))
+for status in ("404","403"):
+    item = dict(ok,labels=ok["labels"]+[{"name":"needs-triage"}])
+    r,calls = run("issue",dict(accepted_event,issue=item),DELETE_ERROR=status,GH_COMMENTS=json.dumps([[mine]]))
+    check("H2: DELETE "+status, (r.returncode==0 and any("PATCH" in a for a,_ in calls))
+          if status=="404" else r.returncode!=0)
+note = dict(ok,body="Nota",author_association="OWNER",labels=[{"name":"Accepted"},{"name":"Needs-Triage"}])
+r,calls=run("issue",dict(accepted_event,issue=note))
+check("H4/H6: reaceptar nota con mayúsculas", r.returncode==0 and not removed(calls)
+      and any("aceptó" in json.loads(data).get("body","") for a,data in calls if data))
+withdraw = dict(accepted_event,action="unlabeled",issue=dict(note,labels=[]))
+r,calls=run("issue",withdraw,GH_COMMENTS=approval_for(note))
+check("H4: retirar aceptación de nota actualiza el comentario",r.returncode==0 and
+      any("PATCH" in a and "aceptó" not in json.loads(data)["body"] for a,data in calls))
 issues = json.dumps({"1": ok, "2": {**ok, "labels": []}, "3": {**ok, "state": "closed"}, "4": {**ok, "pull_request": {}}})
 
 
 def pr(body, who="NONE", login="ana"):
     return run("pr", {"pull_request": {"body": body, "author_association": who, "user": {"login": login}}},
-               GH_ISSUES=issues)[0].returncode
+               GH_ISSUES=issues,GH_COMMENTS=approved)[0].returncode
+
+for item,code,case in [(latest,1,"H1: PR contra texto modificado"),
+                       (dict(ok,labels=[{"name":"Accepted"}]),0,"H6: PR con Accepted"),
+                       (dict(ok,labels=ok["labels"]+[{"name":"Needs-Info"}]),1,"H6: conflicto con mayúsculas")]:
+    issues=json.dumps({**json.loads(issues),"5":item})
+    check(case,pr("Closes #5")==code)
 
 for label in ["needs-info","needs-triage","sensitive-data"]:
     issues = json.dumps({**json.loads(issues),"5":dict(ok,labels=ok["labels"]+[{"name":label}])})
@@ -183,6 +231,8 @@ for desc, body, code in (("aceptado", "Closes #1", 0), ("en español", "Cierra #
                          ("en un comentario HTML", "<!-- Closes #1 -->", 1), ("vacío", None, 1)):
     check(f"PR externo, issue {desc}: {code}", pr(body) == code)
 check("PR del mantenedor: pasa", pr("", who="OWNER") == 0)
+check("H1: etiqueta sin constancia del bot no basta", run("pr",{"pull_request":{
+    "body":"Closes #1","user":{"login":"ana"}}},GH_ISSUES=issues)[0].returncode==1)
 check("PR de Dependabot: pasa", pr("", login="dependabot[bot]") == 0)
 check("modo desconocido: 2", run("x", {})[0].returncode == 2)
 

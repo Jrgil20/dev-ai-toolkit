@@ -11,11 +11,10 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: contribution-intake-${{ github.event_name }}-${{ github.event.issue.number || github.event.pull_request.number }}
-
 jobs:
   issue:
+    concurrency:
+      group: contribution-intake-issue-${{ github.event.issue.number }}
     if: >-
       github.event_name == 'issues' &&
       (github.event.label == null || github.event.label.name == 'accepted')
@@ -36,6 +35,8 @@ jobs:
 
   # Ejecuta código del PR: solo lectura.
   pr:
+    concurrency:
+      group: contribution-intake-pr-${{ github.event.pull_request.number }}
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5

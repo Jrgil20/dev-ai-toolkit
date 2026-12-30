@@ -194,7 +194,7 @@ def components(root):
 
 def slug(text):
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
-    return " ".join(re.findall(r"[a-z0-9]+", text))
+    return " ".join(re.findall(r"[a-z0-9]+|[+#]+", text))
 
 
 # --- Borradores --------------------------------------------------------------
@@ -217,15 +217,26 @@ def save(draft):
             tmp.unlink(missing_ok=True)
 
 
-def load(draft_id):
+def read_record(draft_id):
     if not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{4}", draft_id):
         raise Failure(f"ID inválido: {draft_id}. Míralo con `list`.", 2)
     path = state_dir() / f"{draft_id}.json"
     if not path.is_file():
         raise Failure(f"no existe el borrador {draft_id}. Míralo con `list`.", 2)
     draft = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(draft, dict) or draft.get("id") != draft_id:
+        raise Failure("El registro no corresponde al ID solicitado.")
+    return draft
+
+
+def load(draft_id):
+    draft = read_record(draft_id)
     kind = draft.get("kind")
-    if draft.get("id") != draft_id or kind not in FIELDS or missing(kind, draft["fields"]):
+    fields = draft.get("fields")
+    if (not isinstance(kind, str) or kind not in FIELDS or not isinstance(fields, dict)
+            or not all(isinstance(v, str) for v in fields.values()) or missing(kind, fields)
+            or draft.get("status") not in ("borrador", "enlace", "enviado")
+            or not all(isinstance(draft.get(k), str) for k in ("title", "url"))):
         raise Failure(f"el borrador {draft_id} está incompleto; créalo de nuevo con `new`.")
     return draft
 
@@ -242,15 +253,26 @@ def pending(draft_id):
 
 
 def discard(args):
-    pending(args.id)
+    if read_record(args.id).get("status") not in ("borrador", "enlace"):
+        raise Failure("No se pudo confirmar que sea un borrador pendiente.")
     (state_dir() / f"{args.id}.json").unlink()
+
+
+def records(paths):
+    for path in paths:
+        try:
+            draft = load(path.stem)
+        except (Failure, ValueError, OSError, RecursionError):
+            print(f"Aviso: se omite el registro ilegible o incompleto {path.stem}.", file=sys.stderr)
+            continue
+        yield path, draft
 
 
 def prune(args):
     limit = datetime.datetime.now().timestamp() - args.days * 86400
     count = 0
-    for path in state_dir().glob("*.json"):
-        if path.stat().st_mtime <= limit and load(path.stem)["status"] in ("borrador", "enlace"):
+    for path, draft in records(state_dir().glob("*.json")):
+        if path.stat().st_mtime <= limit and draft["status"] in ("borrador", "enlace"):
             path.unlink()
             count += 1
     print(f"Borradores eliminados: {count}")
@@ -286,13 +308,27 @@ def gh_ready():
     return bool(shutil.which("gh")) and gh("auth", "status", "--hostname", "github.com").returncode == 0
 
 
+def pages(text):
+    """Acepta una matriz JSON consolidada o varias consecutivas, incluso multilínea."""
+    decoder = json.JSONDecoder()
+    pos = 0
+    while pos < len(text):
+        if text[pos].isspace():
+            pos += 1
+            continue
+        page, pos = decoder.raw_decode(text, pos)
+        if not isinstance(page, list):
+            raise Failure("Respuesta paginada no válida. Usa --web.")
+        yield page
+
+
 def existing_issues():
-    result = gh("api", "--paginate", "--slurp",
+    result = gh("api", "--paginate",
                 f"repos/{REPO}/issues?state=all&per_page=100")
     if result.returncode:
-        raise Failure(f"no se pudieron consultar los issues: {result.stderr.strip()}")
+        raise Failure(f"no se pudieron consultar los issues: {result.stderr.strip()}. Alternativa: --web.")
     return [dict(number=i["number"], title=i["title"], state=i["state"].upper(), url=i["html_url"])
-            for page in json.loads(result.stdout) for i in page if "pull_request" not in i]
+            for page in pages(result.stdout) for i in page if "pull_request" not in i]
 
 
 def bare(title):
@@ -432,8 +468,7 @@ def cmd_send(args):
 
 def cmd_list(_args):
     files = sorted(state_dir().glob("*.json"))
-    for path in files:
-        draft = json.loads(path.read_text(encoding="utf-8"))
+    for path, draft in records(files):
         print(f"{draft['id']}  {draft['status']:<8}  {draft['title']}  {draft['url']}".rstrip())
     if not files:
         print("Sin colaboraciones registradas.")

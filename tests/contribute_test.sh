@@ -95,10 +95,17 @@ if a[:2] == ["auth", "status"]:
 stdin = sys.stdin.read() if "-" in a else ""
 with open(os.environ["GH_LOG"], "a") as log:
     log.write(json.dumps([a, stdin]) + "\\n")
-if a[0] == "api" and "--paginate" in a and "--slurp" in a:
+if "--slurp" in a and os.environ.get("GH_OLD"):
+    sys.exit("unknown flag: --slurp")
+if a[0] == "api" and "--paginate" in a:
     rows = json.loads(os.environ.get("GH_ISSUES", "[]"))
-    print(json.dumps([[dict(x, state=x["state"].lower(), html_url=x["url"]) for x in rows[i:i+100]]
-                      for i in range(0,len(rows),100)]))
+    pages = [[dict(x, state=x["state"].lower(), html_url=x["url"]) for x in rows[i:i+100]]
+             for i in range(0,len(rows),100)]
+    if "--slurp" in a:
+        print(json.dumps(pages))
+    else:
+        for page in pages:
+            print(json.dumps(page, indent=2))
 elif a[:2] == ["issue", "list"]:
     print(os.environ.get("GH_ISSUES", "[]"))
 elif os.environ.get("GH_FAIL"):
@@ -216,12 +223,38 @@ check("A-02: reemplazo inválido conserva el borrador", run(*base[:-2],"--replac
 check("A-02: recibo inmutable", run(*base,"--replace",draft,"--offline")[0].returncode != 0)
 d, code = ids(run(*base, "--offline")[0])
 rows = [dict(issue,title="otro",number=i+100) for i in range(300)] + [issue]
+r, calls = run("send", d, "--approve", code, GH_OLD="1", GH_ISSUES=json.dumps(rows))
+check("H3: gh anterior sin slurp detecta cuarta página", r.returncode == 3 and not writes(calls))
+check("H3: misma lectura consolidada y por páginas",
+      [i for page in c.pages('[1,2,3]') for i in page] ==
+      [i for page in c.pages('[1,2]\n[3]') for i in page] == [1,2,3])
 r, calls = run("send", d, "--approve", code, GH_ISSUES=json.dumps(rows))
 check("M-04: duplicado en cuarta página", r.returncode == 3 and not writes(calls) and "--paginate" in calls[0][0])
 other = [dict(issue,title=issue["title"].replace("error","mejora")),
          dict(issue,title=issue["title"].replace("agy:","docs:")),dict(issue,pull_request={})]
 r, calls = run("send", d, "--approve", code, GH_ISSUES=json.dumps(other))
 check("M-04: otra categoría, componente o PR no bloquean", r.returncode == 0 and len(writes(calls)) == 1)
+for title in ("C++ falla", "C# falla"):
+    d, code = ids(run(*base, "--title", title, "--offline")[0])
+    r, calls = run("send", d, "--approve", code, GH_OLD="1")
+    check("H3: cliente antiguo admite lista vacía", r.returncode == 0 and len(writes(calls)) == 1)
+keys = [c.issue_key("[error] agy: "+t) for t in ("C++ falla","C# falla","C falla","c++ FALLA")]
+check("H7: C++, C# y C se distinguen sin perder equivalencia", len(set(keys))==3 and keys[0]==keys[-1])
+bad = folder/"20200101-000000-badd.json"
+bad.write_text(json.dumps(dict(id=bad.stem,status="borrador")))
+broken = folder/"20200101-000000-dead.json"
+broken.write_text("{")
+aged, _ = ids(run(*base, "--offline")[0])
+for file in (bad, broken, folder/(aged+".json")):
+    os.utime(file,(1,1))
+r,_ = run("prune","--days","1")
+check("H5: omite y avisa, sigue limpiando",r.returncode==0 and bad.exists() and broken.exists()
+      and bad.stem in r.stderr and broken.stem in r.stderr and not (folder/(aged+".json")).exists())
+r,_ = run("list")
+check("H5: lista los válidos sin fallar",r.returncode==0 and fresh in r.stdout and bad.stem in r.stderr)
+check("H5: descarte explícito de pendiente incompleto, no de estado desconocido",
+      run("discard",bad.stem)[0].returncode==0 and not bad.exists()
+      and run("discard",broken.stem)[0].returncode!=0 and broken.exists())
 
 for desc, args in (("falta un campo", base[:-2]), ("título en blanco", [*base, "--title", "  "]),
                    ("campo de otro tipo", [*base, "--proposal", "x"]),

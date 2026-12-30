@@ -25,7 +25,7 @@ Los issues son públicos. El script oculta credenciales conocidas, correos, ruta
 
 El agente empieza con `new --preview`, sin guardar ni consultar GitHub. Después de revisar el texto,
 `new` guarda un borrador local y consulta las páginas de issues, salvo con `--offline`. Solo se bloquean
-duplicados abiertos con el mismo tipo, componente y resumen normalizado en títulos
+duplicados abiertos con el mismo tipo, componente y resumen normalizado (distingue C, C++ y C#) en títulos
 `[tipo] componente: resumen`. Revisa también los parecidos. Sin sesión de GitHub, copia los campos
 al formulario vacío: el enlace no lleva el contenido. En ese caso, el registro local no confirma el envío.
 
@@ -35,7 +35,9 @@ Usa estos subcomandos de `skills/toolkit-contribute/scripts/contribute.py`:
 - `show ID --comment-on N` muestra el comentario y su destino. Apruébalo por separado antes de
   `send ID --comment-on N --approve CODIGO`. El código no sustituye al consentimiento humano.
 - `discard ID` elimina un pendiente y `prune --days 30` elimina pendientes sin modificar desde hace
-  al menos 30 días. No hay limpieza automática. Los recibos se conservan en el registro local
+  al menos 30 días. Tanto la lista como la limpieza avisan y omiten registros dañados. Para descartar
+  uno incompleto debe poder verificarse su ID y estado pendiente; si no, revísalo a mano.
+  No hay limpieza automática. Los recibos se conservan en el registro local
   de `$XDG_STATE_HOME/dev-ai-toolkit/contributions` (por defecto, bajo `~/.local/state`).
 
 ## Reglas
@@ -53,6 +55,13 @@ El repositorio todavía no tiene `LICENSE`. Hasta que la tenga, acuerda en el is
 CI revisa cada issue al abrirlo, reabrirlo, editarlo o cambiar `accepted`. Actualiza su propio
 comentario y las etiquetas, no el texto del usuario. Cambiar el título o cuerpo después de la
 aceptación exige otra revisión, salvo espacios exteriores y finales de línea equivalentes.
+
+Al añadir `accepted`, el bot registra una huella del título y del cuerpo en su comentario.
+El control de PR compara el texto actual con esa huella, aunque se haya perdido una edición
+intermedia. Si falta el comentario o la aprobación es anterior a este mecanismo, revisa el
+contenido y retira y vuelve a añadir `accepted`; espera al bot antes de repetir el control.
+Las etiquetas se comparan sin distinguir mayúsculas. El mantenedor puede aceptar y retirar
+la aceptación de sus notas de formato libre sin convertirlas en formularios.
 
 | Etiqueta | Significado | Quién la pone |
 |---|---|---|
