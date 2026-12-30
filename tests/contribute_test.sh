@@ -95,7 +95,11 @@ if a[:2] == ["auth", "status"]:
 stdin = sys.stdin.read() if "-" in a else ""
 with open(os.environ["GH_LOG"], "a") as log:
     log.write(json.dumps([a, stdin]) + "\\n")
-if a[:2] == ["issue", "list"]:
+if a[0] == "api" and "--paginate" in a and "--slurp" in a:
+    rows = json.loads(os.environ.get("GH_ISSUES", "[]"))
+    print(json.dumps([[dict(x, state=x["state"].lower(), html_url=x["url"]) for x in rows[i:i+100]]
+                      for i in range(0,len(rows),100)]))
+elif a[:2] == ["issue", "list"]:
     print(os.environ.get("GH_ISSUES", "[]"))
 elif os.environ.get("GH_FAIL"):
     sys.exit("HTTP 403")
@@ -116,7 +120,7 @@ def run(*args, stdin="", **env):
 
 
 def writes(calls):
-    return [call for call in calls if call[0][:2] != ["issue", "list"]]
+    return [call for call in calls if call[0][:2] != ["issue", "list"] and call[0][0] != "api"]
 
 
 def ids(result):
@@ -157,11 +161,12 @@ check("GitHub rechaza: 1 y sigue en borrador", r.returncode == 1 and "borrador" 
 r, calls = run("send", draft, "--approve", code, "--web")
 url = urllib.parse.urlparse(re.search(r"https://\S+", r.stdout).group(0))
 query = urllib.parse.parse_qs(url.query)
-check("--web: enlace prellenado, sin llamar a GitHub", r.returncode == 0 and not calls
-      and query["template"] == ["1-error.yml"] and query["steps"] == ["1. correr"], r.stdout)
+check("M-03: URL solo con plantilla y texto separado", r.returncode == 0 and not calls
+      and query == {"template":["1-error.yml"]} and "1. correr" in r.stdout, r.stdout)
 check("--web: no se registra como enviado", "enlace" in run("list")[0].stdout)
 r, calls = run("send", draft, "--approve", code, GH_AUTH="1")
-check("sin sesión de gh: da el enlace", r.returncode == 0 and "issues/new?" in r.stdout and not calls)
+check("sin sesión de gh: enlace limpio", r.returncode == 0 and "issues/new?" in r.stdout and not calls
+      and "&" not in re.search(r"https://\S+", r.stdout).group(0))
 r, calls = run("send", draft, "--approve", code, GH_ISSUES=json.dumps([{**issue, "state": "CLOSED"}]))
 sent = writes(calls)
 check("send: crea un issue con el texto mostrado", r.returncode == 0 and len(sent) == 1
@@ -173,7 +178,50 @@ check("list: guarda la URL", "issues/99" in run("list")[0].stdout)
 
 draft, code = ids(run(*base, "--offline")[0])
 r, calls = run("send", draft, "--approve", code, "--comment-on", "7")
+check("A-01: crear no aprueba comentar", r.returncode == 2 and not calls)
+r, _ = run("show", draft, "--comment-on", "7")
+check("A-01: muestra el destino", r.returncode == 0 and "/issues/7" in r.stdout)
+if r.returncode == 0:
+    _, code = ids(r)
+    for opts in [[], ["--comment-on","12"]]:
+        r, calls = run("send", draft, "--approve", code, *opts)
+        check("A-01: no cambia operación ni número", r.returncode == 2 and not calls)
+r, calls = run("send", draft, "--approve", code, "--comment-on", "7")
 check("--comment-on: comenta y no crea", r.returncode == 0 and [w[0][:3] for w in writes(calls)] == [["issue", "comment", "7"]])
+
+folder = stored.parent
+before = set(folder.iterdir())
+r, calls = run(*base, "--preview")
+check("A-02: vista efímera", r.returncode == 0 and "AcmeBank" in r.stdout and "Código de aprobación" not in r.stdout
+      and before == set(folder.iterdir()) and not calls)
+d, old = ids(run(*base, "--offline")[0])
+path = folder / (d + ".json")
+r, _ = run(*base, "--replace", d, "--redact", "AcmeBank", "--offline")
+check("A-02: reemplaza sin otra copia", r.returncode == 0 and "AcmeBank" not in path.read_text()
+      and set(folder.iterdir()) == before | {path})
+if r.returncode == 0:
+    check("A-02: aprobación anterior inválida", run("send", d, "--approve", old)[0].returncode == 2)
+check("A-02: descartar", run("discard", d)[0].returncode == 0 and not path.exists())
+check("A-02: conservar recibos", run("discard", draft)[0].returncode != 0 and (folder/(draft+".json")).exists())
+aged, _ = ids(run(*base, "--offline")[0])
+fresh, _ = ids(run(*base, "--offline")[0])
+for item in (aged, draft):
+    os.utime(folder/(item+".json"), (1,1))
+check("A-02: rechazar retención cero", run("prune","--days","0")[0].returncode == 2)
+check("A-02: solo caducan pendientes antiguos", run("prune","--days","30")[0].returncode == 0
+      and not (folder/(aged+".json")).exists() and (folder/(fresh+".json")).exists()
+      and (folder/(draft+".json")).exists())
+check("A-02: reemplazo inválido conserva el borrador", run(*base[:-2],"--replace",fresh)[0].returncode == 2
+      and run("show",fresh)[0].returncode == 0)
+check("A-02: recibo inmutable", run(*base,"--replace",draft,"--offline")[0].returncode != 0)
+d, code = ids(run(*base, "--offline")[0])
+rows = [dict(issue,title="otro",number=i+100) for i in range(300)] + [issue]
+r, calls = run("send", d, "--approve", code, GH_ISSUES=json.dumps(rows))
+check("M-04: duplicado en cuarta página", r.returncode == 3 and not writes(calls) and "--paginate" in calls[0][0])
+other = [dict(issue,title=issue["title"].replace("error","mejora")),
+         dict(issue,title=issue["title"].replace("agy:","docs:")),dict(issue,pull_request={})]
+r, calls = run("send", d, "--approve", code, GH_ISSUES=json.dumps(other))
+check("M-04: otra categoría, componente o PR no bloquean", r.returncode == 0 and len(writes(calls)) == 1)
 
 for desc, args in (("falta un campo", base[:-2]), ("título en blanco", [*base, "--title", "  "]),
                    ("campo de otro tipo", [*base, "--proposal", "x"]),

@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-30 · Revisión independiente del PR #33
+
+### Corregido
+- A-01 y A-02: aprobación por operación y destino, vista previa sin persistencia, reemplazo y limpieza explícita de pendientes.
+- M-01 y M-02: nueva revisión al cambiar el reporte, rechazo de estados incompatibles en PR y clasificación exclusiva.
+- M-03 y M-04: formulario sin datos en la URL y búsqueda paginada por tipo, componente y resumen.
+- B-01 y B-02: comentario según el estado actual y creación solo de etiquetas ausentes. Regresiones en ambas suites de colaboración.
+
 ## 2026-12-30 — Colaboración guiada por el agente
 
 ### Agregado

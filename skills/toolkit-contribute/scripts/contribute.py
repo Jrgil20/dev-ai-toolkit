@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Prepara, sanea y envía colaboraciones a dev-ai-toolkit (solo biblioteca estándar).
 
-Nada sale del equipo hasta `send`, que exige el código del borrador mostrado.
+El reporte no se publica hasta `send`. Usa --offline para no consultar duplicados.
 
   contribute.py new --kind error|mejora --title T --component C [campos]
-  contribute.py show ID                  muestra el borrador y su código de aprobación
+  contribute.py show ID [--comment-on N] muestra la operación y su código de aprobación
+  contribute.py discard ID              elimina un borrador local
+  contribute.py prune --days N          elimina borradores sin enviar con al menos N días
   contribute.py send ID --approve CODIGO [--web | --comment-on N]
   contribute.py list                     registro local de borradores y envíos
   contribute.py sanitize < texto         sanea texto libre (p. ej. la descripción de un PR)
@@ -28,11 +30,10 @@ import socket
 import subprocess
 import sys
 import unicodedata
-import urllib.parse
+import tempfile
 
 REPO = "Jrgil20/dev-ai-toolkit"
 MAX_FIELD = 4000
-MAX_URL = 7000
 EMPTY = {"", "_no response_", "(no informado)"}
 
 # (id, encabezado, obligatorio). Los formularios de .github/ISSUE_TEMPLATE usan los mismos
@@ -205,11 +206,15 @@ def state_dir():
 
 def save(draft):
     folder = state_dir()
-    folder.mkdir(parents=True, exist_ok=True)
-    tmp = folder / f".{draft['id']}.tmp"
-    tmp.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.chmod(0o600)
-    tmp.replace(folder / f"{draft['id']}.json")
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=folder, mode="w", encoding="utf-8", delete=False) as out:
+        tmp = pathlib.Path(out.name)
+        try:
+            json.dump(draft, out, ensure_ascii=False, indent=2)
+            out.close()
+            tmp.replace(folder / f"{draft['id']}.json")
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 def load(draft_id):
@@ -220,7 +225,7 @@ def load(draft_id):
         raise Failure(f"no existe el borrador {draft_id}. Míralo con `list`.", 2)
     draft = json.loads(path.read_text(encoding="utf-8"))
     kind = draft.get("kind")
-    if kind not in FIELDS or missing(kind, draft["fields"]):
+    if draft.get("id") != draft_id or kind not in FIELDS or missing(kind, draft["fields"]):
         raise Failure(f"el borrador {draft_id} está incompleto; créalo de nuevo con `new`.")
     return draft
 
@@ -229,14 +234,42 @@ def content(draft):
     return draft["title"], render(draft["kind"], draft["fields"])
 
 
-def approval(draft):
-    return hashlib.sha256(json.dumps([REPO, *content(draft)]).encode()).hexdigest()[:10]
+def pending(draft_id):
+    draft = load(draft_id)
+    if draft["status"] not in ("borrador", "enlace"):
+        raise Failure("El registro no es un borrador pendiente.")
+    return draft
 
 
-def show(draft):
+def discard(args):
+    pending(args.id)
+    (state_dir() / f"{args.id}.json").unlink()
+
+
+def prune(args):
+    limit = datetime.datetime.now().timestamp() - args.days * 86400
+    count = 0
+    for path in state_dir().glob("*.json"):
+        if path.stat().st_mtime <= limit and load(path.stem)["status"] in ("borrador", "enlace"):
+            path.unlink()
+            count += 1
+    print(f"Borradores eliminados: {count}")
+
+
+def approval(draft, comment_on=None):
+    operation = "comment" if comment_on else "create"
+    data = [REPO, draft["id"], draft.get("revision"), operation, comment_on, *content(draft)]
+    return hashlib.sha256(json.dumps(data).encode()).hexdigest()[:10]
+
+
+def show(draft, comment_on=None, preview=False):
     title, body = content(draft)
-    print(f"Destino: https://github.com/{REPO}/issues (público)\nTítulo:  {title}\n\n{body}")
-    print(f"ID: {draft['id']}\nCódigo de aprobación: {approval(draft)}")
+    if comment_on:
+        print(f"Comentar en https://github.com/{REPO}/issues/{comment_on} (público)\n\n{body}")
+    else:
+        print(f"Crear en https://github.com/{REPO}/issues (público)\nTítulo:  {title}\n\n{body}")
+    if not preview and draft["status"] != "enviado":
+        print(f"ID: {draft['id']}\nCódigo de aprobación: {approval(draft, comment_on)}")
 
 
 # --- GitHub ------------------------------------------------------------------
@@ -254,25 +287,24 @@ def gh_ready():
 
 
 def existing_issues():
-    result = gh("issue", "list", "-R", REPO, "--state", "all", "--limit", "300",
-                "--json", "number,title,state,url")
+    result = gh("api", "--paginate", "--slurp",
+                f"repos/{REPO}/issues?state=all&per_page=100")
     if result.returncode:
         raise Failure(f"no se pudieron consultar los issues: {result.stderr.strip()}")
-    return json.loads(result.stdout)
+    return [dict(number=i["number"], title=i["title"], state=i["state"].upper(), url=i["html_url"])
+            for page in json.loads(result.stdout) for i in page if "pull_request" not in i]
 
 
 def bare(title):
     return slug(re.sub(r"^\[\w+\]\s*", "", title))
 
 
-def form_url(draft):
-    query = {"template": FORMS[draft["kind"]], "title": draft["title"]}
-    query.update({k: v for k, v in draft["fields"].items() if filled(v)})
-    url = f"https://github.com/{REPO}/issues/new?"
-    full = url + urllib.parse.urlencode(query)
-    if len(full) <= MAX_URL:
-        return full, True
-    return url + urllib.parse.urlencode({k: query[k] for k in ("template", "title")}), False
+def issue_key(title):
+    match = re.fullmatch(r"\[(error|mejora)\]\s*([^:]+):\s*(.+)", title, re.I)
+    if match:
+        kind, component, summary = match.groups()
+        return kind.lower(), component.strip().casefold(), slug(summary) or summary.strip()
+    return None
 
 
 # --- Comandos ----------------------------------------------------------------
@@ -338,6 +370,13 @@ def cmd_new(args):
     now = datetime.datetime.now()
     draft = {"id": f"{now:%Y%m%d-%H%M%S}-{os.urandom(2).hex()}", "kind": args.kind, "title": title,
              "fields": clean, "status": "borrador", "url": "", "created": f"{now:%Y-%m-%d %H:%M}"}
+    if args.preview:
+        show(draft, preview=True)
+        print("Vista previa local. No se guardó ni se envió nada.")
+        return
+    if args.replace:
+        draft["id"] = pending(args.replace)["id"]
+    draft["revision"] = os.urandom(16).hex()
     save(draft)
     show(draft)
     print("Saneado: " + (", ".join(f"{k} ×{v}" for k, v in sorted(found.items())) or "sin coincidencias")
@@ -362,7 +401,7 @@ def cmd_send(args):
     draft = load(args.id)
     if draft["status"] == "enviado":
         raise Failure(f"ese borrador ya se envió: {draft['url']}")
-    if args.approve != approval(draft):
+    if args.approve != approval(draft, args.comment_on):
         raise Failure("el código no corresponde a este borrador. Muéstralo con `show` y pide aprobación de nuevo.", 2)
     title, body = content(draft)
     if sanitize(title + "\n" + body, (), str(pathlib.Path.home()))[1]:
@@ -370,19 +409,19 @@ def cmd_send(args):
     if args.web or not gh_ready():
         if args.comment_on:
             raise Failure("comentar un issue requiere gh con sesión iniciada; pega el texto de `show` a mano.")
-        url, complete = form_url(draft)
+        url = f"https://github.com/{REPO}/issues/new?template={FORMS[draft['kind']]}"
         draft.update(status="enlace", url="")
         save(draft)
-        print("Abre este enlace, revisa y pulsa «Create»; aún no se ha enviado nada:\n" + url)
-        if not complete:
-            print("\nEl texto no cabe en el enlace. Pega cada campo en su casilla:\n\n" + body)
+        print("Formulario vacío; aún no se ha enviado nada:\n" + url)
+        print(f"Reemplaza el título por: {title}\nPega los campos y revisa antes de publicar:\n\n{body}")
         return
     if args.comment_on:
         result = gh("issue", "comment", str(args.comment_on), "-R", REPO, "--body-file", "-", stdin=body)
     else:
-        same = [i for i in existing_issues() if i["state"] == "OPEN" and bare(i["title"]) == bare(title)]
+        key = issue_key(title)
+        same = [i for i in existing_issues() if i["state"] == "OPEN" and key and issue_key(i["title"]) == key]
         if same:
-            raise Failure(f"ya existe {same[0]['url']}. Ofrece aportar tu caso con --comment-on {same[0]['number']}.", 3)
+            raise Failure(f"ya existe {same[0]['url']}. Para comentar, revisa show {args.id} --comment-on {same[0]['number']} y pide nueva aprobación.", 3)
         result = gh("issue", "create", "-R", REPO, "--title", title, "--body-file", "-", stdin=body)
     if result.returncode:
         raise Failure(f"GitHub rechazó el envío: {result.stderr.strip()}\nAlternativa: repite con --web.")
@@ -428,15 +467,25 @@ def main():
     new.add_argument("--redact", action="append", default=[], metavar="TERMINO",
                      help="nombre privado que hay que ocultar (repetible)")
     new.add_argument("--offline", action="store_true", help="no busca issues parecidos")
+    mode = new.add_mutually_exclusive_group()
+    mode.add_argument("--preview", action="store_true", help="sin guardar ni consultar GitHub")
+    mode.add_argument("--replace", metavar="ID", help="sustituye un borrador pendiente")
     new.set_defaults(run=cmd_new)
     one = commands.add_parser("show", help="muestra un borrador")
     one.add_argument("id")
-    one.set_defaults(run=lambda args: show(load(args.id)))
+    one.add_argument("--comment-on", type=positive, metavar="N")
+    one.set_defaults(run=lambda args: show(load(args.id), args.comment_on))
+    delete = commands.add_parser("discard", help="elimina un borrador pendiente")
+    delete.add_argument("id")
+    delete.set_defaults(run=discard)
+    purge = commands.add_parser("prune", help="elimina borradores antiguos, no recibos")
+    purge.add_argument("--days", type=positive, required=True)
+    purge.set_defaults(run=prune)
     send = commands.add_parser("send", help="envía un borrador aprobado")
     send.add_argument("id")
     send.add_argument("--approve", required=True, metavar="CODIGO")
     how = send.add_mutually_exclusive_group()
-    how.add_argument("--web", action="store_true", help="genera un formulario prellenado en vez de usar gh")
+    how.add_argument("--web", action="store_true", help="muestra el formulario vacío y el texto por separado")
     how.add_argument("--comment-on", type=positive, metavar="N", help="aporta el caso a un issue existente")
     send.set_defaults(run=cmd_send)
     commands.add_parser("list", help="registro local").set_defaults(run=cmd_list)

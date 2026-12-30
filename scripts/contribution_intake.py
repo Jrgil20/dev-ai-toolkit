@@ -38,18 +38,31 @@ def gh(*args, stdin=None):
                           stdout=subprocess.PIPE, timeout=60).stdout
 
 
-def evaluate(issue, action, known):
+def changed(issue, changes):
+    """Conservar la aprobación solo si se puede comprobar que el cambio es de formato."""
+    for key in ("title", "body"):
+        if key in changes:
+            old = changes[key].get("from") or ""
+            new = issue.get(key) or ""
+            if old.replace("\r\n", "\n").strip() != new.replace("\r\n", "\n").strip():
+                return True
+    return not changes
+
+
+def evaluate(issue, action, known, changes=None):
     """Decide (añadir, quitar, comentario). Función pura: no llama a GitHub."""
     title, body = issue.get("title") or "", issue.get("body") or ""
     current = {label["name"] for label in issue.get("labels", [])}
     trusted = issue.get("author_association") in TRUSTED
     kind, fields = contribute.parse(body)
     _, found = contribute.sanitize(title + "\n" + body)
-    if kind is None and trusted and not found and "sensitive-data" not in current:
+    edited = action == "edited" and changed(issue, changes or {})
+    if kind is None and trusted and not found and not current.intersection(
+            {"sensitive-data", "accepted", "needs-info", "needs-triage"}):
         return set(), set(), None   # notas del mantenedor: formato libre
 
     problems = []
-    if kind is None and not trusted:
+    if kind is None and (not trusted or "needs-triage" in current or "needs-info" in current):
         problems.append("No sigue ningún formulario. Dile a tu agente «quiero colaborar con dev-ai-toolkit» "
                         "o usa los encabezados de un formulario de issue.")
     elif kind:
@@ -61,12 +74,19 @@ def evaluate(issue, action, known):
     add, remove = set(), set()
     if kind:
         add.add(KIND_LABEL[kind])
+        remove.update(set(KIND_LABEL.values()) - add)
+    accepted = "accepted" in current and not (edited or found or problems)
+    if not accepted:
+        remove.add("accepted")
     if problems:
         add.add("needs-info")
         remove.add("needs-triage")
     else:
         remove.add("needs-info")
-        if kind and "accepted" not in current and (action != "edited" or "needs-info" in current):
+        if found or accepted:
+            remove.add("needs-triage")
+        elif (kind or "accepted" in current) and (action != "edited" or
+                current.intersection({"accepted", "needs-info", "sensitive-data"})):
             add.add("needs-triage")
     (add if found else remove).add("sensitive-data")
 
@@ -78,9 +98,13 @@ def evaluate(issue, action, known):
     if problems:
         lines += ["Para poder revisarlo:", "", *[f"- {p}" for p in problems], "",
                   "Edita el issue y esta revisión se repite sola."]
-    elif not found:
+    elif accepted:
+        lines.append("El mantenedor aceptó el reporte. Puedes preparar un PR con `Closes #N` usando el número de este issue.")
+    elif not found and ("needs-triage" in add or "needs-triage" in current):
         lines.append("Gracias. El reporte está completo y queda en la cola de revisión. "
                      "Antes de preparar un PR, espera la etiqueta `accepted`.")
+    elif not found:
+        lines.append("Revisión automática completada. Consulta las etiquetas para conocer el estado.")
     return add - current, remove & current, "\n".join(lines).strip() + "\n"
 
 
@@ -88,12 +112,19 @@ def run_issue(event, repo):
     issue = event["issue"]
     number = str(issue["number"])
     known = contribute.components(ROOT)
-    add, remove, comment = evaluate(issue, event.get("action"), known)
+    add, remove, comment = evaluate(issue, event.get("action"), known, event.get("changes"))
     if comment is None:
         print("Issue de formato libre del mantenedor; nada que hacer.")
         return 0
+    existing = json.loads(gh("label", "list", "-R", repo, "--limit", "1000", "--json", "name"))
+    names = {label["name"].casefold() for label in existing}
     for name, (color, description) in LABELS.items():
-        gh("label", "create", name, "-R", repo, "--color", color, "--description", description, "--force")
+        if name not in names:
+            try:
+                gh("label", "create", name, "-R", repo, "--color", color, "--description", description)
+            except subprocess.CalledProcessError:
+                # Otro evento pudo crearla mientras tanto. Si no existe, propagar el fallo.
+                gh("api", f"repos/{repo}/labels/{name}")
     labels = f"repos/{repo}/issues/{number}/labels"
     if add:
         gh("api", "-X", "POST", labels, "--input", "-", stdin=json.dumps({"labels": sorted(add)}))
@@ -123,8 +154,9 @@ def run_pr(event, repo):
             issue = json.loads(gh("api", f"repos/{repo}/issues/{number}"))
         except subprocess.CalledProcessError:
             continue
-        if ("pull_request" not in issue and issue["state"] == "open"
-                and "accepted" in {label["name"] for label in issue["labels"]}):
+        labels = {label["name"] for label in issue["labels"]}
+        if ("pull_request" not in issue and issue["state"] == "open" and "accepted" in labels
+                and not labels.intersection({"needs-info", "needs-triage", "sensitive-data"})):
             print(f"Enlaza el issue aceptado #{number}.")
             return 0
     print("::error::Este PR no enlaza un issue abierto con la etiqueta `accepted`. Abre primero el issue y, "

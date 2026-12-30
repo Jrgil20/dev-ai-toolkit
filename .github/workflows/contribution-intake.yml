@@ -4,7 +4,7 @@ name: contribution-intake
 # exige un issue aceptado antes de un PR externo. Reglas: CONTRIBUTING.md.
 on:
   issues:
-    types: [opened, edited, reopened]
+    types: [opened, edited, reopened, labeled, unlabeled]
   pull_request:
     types: [opened, edited, reopened, synchronize]
 
@@ -16,7 +16,9 @@ concurrency:
 
 jobs:
   issue:
-    if: github.event_name == 'issues'
+    if: >-
+      github.event_name == 'issues' &&
+      (github.event.label == null || github.event.label.name == 'accepted')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

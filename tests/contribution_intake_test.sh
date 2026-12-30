@@ -79,6 +79,13 @@ add, remove, _ = judge(good, "edited", ["bug", "needs-info"])
 check("al completarlo vuelve a la cola", add == {"needs-triage"} and remove == {"needs-info"})
 check("editar algo ya revisado no lo devuelve a la cola", judge(good, "edited", ["bug"])[0] == set())
 check("editar un aceptado no lo degrada", judge(good, "reopened", ["bug", "accepted"])[0] == set())
+check("B-01: aceptado sin espera", "espera" not in judge(good,"reopened",["accepted"])[2])
+check("B-01: actualizar al aceptar", "labeled" in events["issues"]["types"])
+for body,obsolete,new in [(idea,"bug","enhancement"),(good,"enhancement","bug")]:
+    add,remove,note = judge(body,"edited",[obsolete,"accepted","manual"])
+    check("M-01 y M-02: nueva revisión y tipo único", add == {new,"needs-triage"} and remove == {obsolete,"accepted"})
+add,remove,_ = judge("","edited",["accepted","bug"])
+check("M-01: incompleto pierde aceptación", "accepted" in remove and "needs-info" in add)
 check("formato libre externo: needs-info", judge("hola")[0] == {"needs-info"})
 check("cuerpo vacío: sin error", judge(None)[0] == {"needs-info"})
 check("formato libre del mantenedor: se respeta", judge("nota", who="OWNER") == (set(), set(), None))
@@ -103,7 +110,9 @@ a = sys.argv[1:]
 stdin = sys.stdin.read() if "--input" in a else ""
 with open(os.environ["GH_LOG"], "a") as log:
     log.write(json.dumps([a, stdin]) + "\\n")
-if "--slurp" in a:
+if a[:2] == ["label","list"]:
+    print(os.environ.get("GH_LABELS","[]"))
+elif "--slurp" in a:
     print(os.environ.get("GH_COMMENTS", "[[]]"))
 elif a[0] == "api" and "-X" not in a:
     issues = json.loads(os.environ.get("GH_ISSUES", "{}"))
@@ -131,7 +140,22 @@ posts = [call for call in calls if "POST" in call[0]]
 check("issue: etiqueta y comenta una vez", r.returncode == 0 and len(posts) == 2
       and json.loads(posts[0][1]) == {"labels": ["bug", "needs-triage"]}, r.stderr)
 body = json.loads(posts[1][1])["body"]
+check("B-02: sin forzar etiquetas", not any("--force" in a for a,_ in calls))
+r, calls = run("issue",event,GH_LABELS=json.dumps([{"name":name} for name in intake.LABELS if name!="accepted"]))
+check("B-02: solo crea la ausente", [a[2] for a,_ in calls if a[:2]==["label","create"]] == ["accepted"])
+edited = dict(event,action="edited",changes={"body":{"from":good+"  "}},
+              issue=dict(event["issue"],labels=[{"name":"accepted"},{"name":"bug"}]))
+r,calls = run("issue",edited)
+check("M-01: espacios conservan aceptación", r.returncode==0 and not any("DELETE" in a for a,_ in calls))
+for key in ("title","body"):
+    r,calls = run("issue",dict(edited, changes={key:{"from":"otro contenido"}}))
+    check("M-01: retirar aceptación por cambio de "+key, r.returncode==0 and
+          any("DELETE" in a and a[-1].endswith("/accepted") for a,_ in calls))
 mine = {"id": 9, "user": {"login": intake.BOT}, "body": body}
+accepted_event = dict(edited,action="labeled",label={"name":"accepted"})
+r,calls = run("issue",accepted_event,GH_COMMENTS=json.dumps([[mine]]))
+check("B-01: actualizar el comentario al aceptar", r.returncode == 0 and
+      any("PATCH" in a and "aceptó" in json.loads(data)["body"] for a,data in calls))
 r, calls = run("issue", event, GH_COMMENTS=json.dumps([[], [mine]]))
 check("issue: no repite un comentario igual", not [x for x in calls if any("comments" in p for p in x[0]) and "-X" in x[0]])
 r, calls = run("issue", event, GH_COMMENTS=json.dumps([[{**mine, "body": intake.MARKER + " viejo"}]]))
@@ -140,13 +164,17 @@ r, calls = run("issue", event, GH_COMMENTS=json.dumps([[{**mine, "user": {"login
 check("issue: no confía en el marcador de otra persona", not any("PATCH" in x[0] for x in calls)
       and len([x for x in calls if "POST" in x[0]]) == 2)
 
-ok = {"state": "open", "labels": [{"name": "accepted"}]}
+ok = {"state": "open", "labels": [{"name": "accepted"}],"body":good}
 issues = json.dumps({"1": ok, "2": {**ok, "labels": []}, "3": {**ok, "state": "closed"}, "4": {**ok, "pull_request": {}}})
 
 
 def pr(body, who="NONE", login="ana"):
     return run("pr", {"pull_request": {"body": body, "author_association": who, "user": {"login": login}}},
                GH_ISSUES=issues)[0].returncode
+
+for label in ["needs-info","needs-triage","sensitive-data"]:
+    issues = json.dumps({**json.loads(issues),"5":dict(ok,labels=ok["labels"]+[{"name":label}])})
+    check("M-01: conflicto con "+label,pr("Closes #5")==1)
 
 
 for desc, body, code in (("aceptado", "Closes #1", 0), ("en español", "Cierra #1", 0), ("segundo enlace", "Fixes #2, fixes #1", 0),
