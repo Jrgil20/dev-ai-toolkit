@@ -30,9 +30,11 @@ MARKDOWN = (".md", ".markdown", ".mdown", ".mkdn")
 # Formatos que GitHub muestra como documento: https://github.com/github/markup
 DOC = r"(\.(md|markdown|mdown|mkdn|txt|rst|rest|adoc|asciidoc|asc|org|textile|rdoc|creole|mediawiki|wiki|pod))?"
 # Solo nombres que identifican una licencia: LICENSE-THIRD-PARTY.md o LICENSE-template.md no valen.
+# Tras un punto se admiten menos: license.cc, license.bsl o license.1 son código o manuales.
 LICENSE = re.compile(r"(unlicense|licen[cs]e|licencia|copying(\.lesser)?)"
-                     r"([-_.](mit|0?bsd|apache|[al]?gpl|mpl|isc|cc0?|zlib|bsl|epl|eupl|ofl|artistic|wtfpl|unlicense|v?\d+(\.\d+)*)"
-                     r"([-_.]?(v?\d+(\.\d+)*|clause|by|sa|nc|nd|only|or|later))*)?" + DOC, re.I)
+                     r"(([-_.](mit|0?bsd|apache|[al]?gpl|cc0|cc[-_]by)|[-_](isc|mpl|zlib|bsl|epl|eupl|ofl|artistic|wtfpl|unlicense"
+                     r"|v?\d+(\.\d+)*))([-_]?(v?\d+(\.\d+)*|clause|sa|nc|nd|only|or|later))*)?"
+                     r"(\.(md|markdown|txt|rst|adoc|asciidoc|org))?", re.I)
 REMOTE = re.compile(r"(?:(?:https?|git)://(?:[^@/]+@)?github\.com/|(?:ssh://)?git@github\.com[:/]"
                     r"|ssh://git@(?:github\.com:22|ssh\.github\.com:443)/)([\w.-]+/[\w.-]+?)(?:\.git)?/?", re.I)
 

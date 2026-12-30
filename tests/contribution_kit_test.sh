@@ -207,12 +207,18 @@ check("R3: el diff marca el fin de archivo sin salto", "\\ No newline at end of 
 for name, text, ok in (("license.py", "x = 1\n", False), ("license-checker.js", "x\n", False), ("LICENSE", " \n", False),
                        ("LICENSE", "MIT\n", True), ("LICENSE-APACHE-2.0.txt", "x\n", True), ("LICENSE.MIT", "x\n", True),
                        ("COPYING", "GPL\n", True), ("LICENSE-THIRD-PARTY.md", "x\n", False), ("LICENSE-template.md", "x\n", False),
-                       ("LICENSE_checker", "x\n", False), ("LICENSE-MIT", "x\n", True), ("LICENSE-BSD-3-Clause.txt", "x\n", True),
+                       ("LICENSE_checker", "x\n", False), ("license.cc", "int main() {return 0;}\n", False), ("LICENSE.CC", "x\n", False),
+                       ("license.bsl", "x\n", False), ("license.1", "x\n", False), ("license.pod", "x\n", False),
+                       ("LICENSE-MIT.cc", "x\n", False), ("license.mpl", "x\n", False), ("LICENSE-MIT.1", "x\n", False),
+                       ("LICENSE-MPL-2.0", "x\n", True), ("LICENSE-CC0", "x\n", True), ("LICENSE.CC-BY-SA-4.0", "x\n", True), ("LICENSE-MIT", "x\n", True), ("LICENSE-BSD-3-Clause.txt", "x\n", True),
                        ("LICENSE-GPL-3.0-or-later", "x\n", True), ("LICENSE-GPLv3.md", "x\n", True), ("LICENSE-2.0.txt", "x\n", True),
                        ("UNLICENSE", "x\n", True), ("COPYING.LESSER", "x\n", True), ("LICENCIA.md", "MIT\n", True)):
     p = project()
     (p / name).write_text(text)
     check(f"R4: {name} {text!r} como licencia: {ok}", (run(p, "code").returncode == 0) is ok)
+    if not ok:
+        before = raw(p)
+        check(f"R4: {name} no escribe nada", run(p, "code", "--apply").returncode == 2 and raw(p) == before)
 p = project()
 (p / "security.py").write_text("x\n")
 r = run(p, "report", "--security", "--apply")
