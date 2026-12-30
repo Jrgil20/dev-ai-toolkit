@@ -131,8 +131,8 @@ def raw(path):
 
 
 def block_free(data):
-    """Bytes del README sin los bloques del kit ni las líneas en blanco que los separan."""
-    return re.sub(rb"<!-- (contribute(?:-badges)?):start -->.*?<!-- \1:end -->(\r?\n)*", b"", data, flags=re.S)
+    """Bytes del README sin las líneas de los bloques del kit."""
+    return re.sub(rb"<!-- (contribute(?:-badges)?):start -->.*?<!-- \1:end -->\r?\n", b"", data, flags=re.S)
 
 
 shared = work / "compartida"
@@ -167,7 +167,20 @@ p = project()
 run(p, "star", "--apply")
 data = (p / "README.md").read_bytes()
 check("R3: conserva CRLF y espacios", b"contribute:start" in data and b"\n" not in data.replace(b"\r\n", b"")
-      and block_free(data).replace(b"\r\n", b"") == original.replace(b"\r\n", b"") and b"\r\n\r\n\r\nTexto  \r\n" in data)
+      and block_free(data) == original)
+for original in (b"# Demo\n   \nTexto\n", b"# Demo\nTexto\n", b"# Demo\n\n\n\nTexto\n## License\nMIT\n\n\n", b"<p>\nx\n</p>\n", b""):
+    p = project()
+    (p / "README.md").write_bytes(original)
+    run(p, "star", "--apply")
+    run(p, "report", "--apply")
+    data = (p / "README.md").read_bytes()
+    check(f"R3: poner y quitar badges conserva {original!r}", b"badges" not in data and block_free(data) == original, repr(data[:60]))
+check("R3: la sección no queda pegada a un HTML previo", ":start -->\n\n## " in (p / "README.md").read_text())
+p = project("# Demo\n\n```npm install```\n\n## License\n\nMIT\n")
+check("R3: código en línea con tres comillas no abre un bloque", run(p, "star", "--apply").returncode == 0)
+p = project("# Demo\n\n## License\n\nMIT\n\n~~~js\nsin cerrar\n")
+before = raw(p)
+check("R3: bloque sin cerrar después de la licencia, 2 y sin escribir", run(p, "report", "--apply").returncode == 2 and raw(p) == before)
 example = "~~~md\n~~~js\n<!-- contribute:start -->\nContenido del ejemplo\n<!-- contribute:end -->\n~~~\n"
 p = project("# Demo\n\n" + example)
 r = run(p, "report", "--apply")
@@ -193,7 +206,10 @@ check("R3: el diff marca el fin de archivo sin salto", "\\ No newline at end of 
 
 for name, text, ok in (("license.py", "x = 1\n", False), ("license-checker.js", "x\n", False), ("LICENSE", " \n", False),
                        ("LICENSE", "MIT\n", True), ("LICENSE-APACHE-2.0.txt", "x\n", True), ("LICENSE.MIT", "x\n", True),
-                       ("COPYING", "GPL\n", True), ("LICENCIA.md", "MIT\n", True)):
+                       ("COPYING", "GPL\n", True), ("LICENSE-THIRD-PARTY.md", "x\n", False), ("LICENSE-template.md", "x\n", False),
+                       ("LICENSE_checker", "x\n", False), ("LICENSE-MIT", "x\n", True), ("LICENSE-BSD-3-Clause.txt", "x\n", True),
+                       ("LICENSE-GPL-3.0-or-later", "x\n", True), ("LICENSE-GPLv3.md", "x\n", True), ("LICENSE-2.0.txt", "x\n", True),
+                       ("UNLICENSE", "x\n", True), ("COPYING.LESSER", "x\n", True), ("LICENCIA.md", "MIT\n", True)):
     p = project()
     (p / name).write_text(text)
     check(f"R4: {name} {text!r} como licencia: {ok}", (run(p, "code").returncode == 0) is ok)
@@ -211,6 +227,40 @@ for name, text in (("1-error.yml", "name: Reportar un error  # propio\n"), ("vie
     check(f"R5: reutiliza {name} y avisa", [f.name for f in folder.iterdir()] == [name] and name in r.stdout.split("Aviso", 1)[-1]
           and f"template={name})" in (p / "README.md").read_text() and f"template={name})" in (p / "CONTRIBUTING.md").read_text())
 
+for name, text in (("a.yml", '"name": "Reportar un error"\nbody: []\n'), ("a.yml", "name : 'Reportar un error'\r\nbody: []\r\n"),
+                   ("a.md", "---\nabout: x\nname: Reportar un error\n---\ntexto\n")):
+    p = project()
+    folder = p / ".github/ISSUE_TEMPLATE"
+    folder.mkdir(parents=True)
+    (folder / name).write_bytes(text.encode())
+    run(p, "report", "--apply")
+    check(f"R5: reconoce {text[:24]!r}", [f.name for f in folder.iterdir()] == [name])
+for name, text in (("a.yml", "name: >-\n  Reportar un error\nbody: []\n"), ("a.yml", "name: Reportar\n  un error\nbody: []\n"),
+                   ("a.yml", "name:\n  Reportar un error\n"), ("a.yml", "name: Reportar\n\n  un error\n"), ("a.yml", '{"name": "Reportar un error"}\n'),
+                   ("a.yml", 'name: "Reportar un err\\u006fr"\n'), ("a.yml", "name: &x Reportar un error\n"),
+                   ("a.md", "---\nname: >-\n  Reportar un error\n---\n")):
+    p = project()
+    folder = p / ".github/ISSUE_TEMPLATE"
+    folder.mkdir(parents=True)
+    (folder / name).write_text(text)
+    before = raw(p)
+    r = run(p, "report", "--apply")
+    check(f"R5: nombre dudoso {text[:24]!r}, 2 y sin escribir", r.returncode == 2 and raw(p) == before and name in r.stderr, r.stderr)
+    check("R5: si no hay que crear formularios, no estorba", run(p, "star").returncode == 0)
+p = project()
+folder = p / ".github/ISSUE_TEMPLATE"
+folder.mkdir(parents=True)
+(folder / "viejo.md").write_text("Describe el fallo.\nname: Reportar un error\n")
+(folder / "config.yml").write_text("blank_issues_enabled: false\n")
+check("R5: ignora Markdown sin cabecera y config.yml", run(p, "report", "--apply").returncode == 0 and (folder / "error.yml").exists())
+
+for name in ("docs/README.org", "docs/README.asciidoc", "README.textile", ".github/README.rdoc", "README"):
+    p = project(None)
+    (p / name).parent.mkdir(exist_ok=True)
+    (p / name).write_text("* Manual\n")
+    before = raw(p)
+    r = run(p, "star", "--apply")
+    check(f"R6: {name}, 2 y sin escribir", r.returncode == 2 and raw(p) == before and name in r.stderr)
 for folder in (".github", "docs"):
     p = project(None)
     (p / folder).mkdir()

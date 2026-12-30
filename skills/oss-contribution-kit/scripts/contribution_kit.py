@@ -26,9 +26,13 @@ import urllib.parse
 ASKS = ("star", "test", "report", "idea", "code")
 FORMS = {"test": "prueba.yml", "report": "error.yml", "idea": "mejora.yml"}
 FORMS_EN = {"test": "test-report.yml", "report": "bug.yml", "idea": "idea.yml"}
-DOC = r"(\.(md|markdown|txt|rst|adoc))?"
-LICENSE = re.compile(r"((un)?licen[cs]e|licencia|copying)(\.(lesser|mit|bsd|apache|a?gpl|lgpl|mpl))?"
-                     r"([-_]\w+(\.\d+)*)*" + DOC, re.I)
+MARKDOWN = (".md", ".markdown", ".mdown", ".mkdn")
+# Formatos que GitHub muestra como documento: https://github.com/github/markup
+DOC = r"(\.(md|markdown|mdown|mkdn|txt|rst|rest|adoc|asciidoc|asc|org|textile|rdoc|creole|mediawiki|wiki|pod))?"
+# Solo nombres que identifican una licencia: LICENSE-THIRD-PARTY.md o LICENSE-template.md no valen.
+LICENSE = re.compile(r"(unlicense|licen[cs]e|licencia|copying(\.lesser)?)"
+                     r"([-_.](mit|0?bsd|apache|[al]?gpl|mpl|isc|cc0?|zlib|bsl|epl|eupl|ofl|artistic|wtfpl|unlicense|v?\d+(\.\d+)*)"
+                     r"([-_.]?(v?\d+(\.\d+)*|clause|by|sa|nc|nd|only|or|later))*)?" + DOC, re.I)
 REMOTE = re.compile(r"(?:(?:https?|git)://(?:[^@/]+@)?github\.com/|(?:ssh://)?git@github\.com[:/]"
                     r"|ssh://git@(?:github\.com:22|ssh\.github\.com:443)/)([\w.-]+/[\w.-]+?)(?:\.git)?/?", re.I)
 
@@ -141,22 +145,37 @@ def find(root, name):
 
 
 def is_markdown(path):
-    return path.suffix.lower() in (".md", ".markdown")
+    return path.suffix.lower() in MARKDOWN
 
 
 def has_license(root):
     return any(p.is_file() and LICENSE.fullmatch(p.name) and p.read_bytes().strip() for p in root.iterdir())
 
 
+def template_name(path):
+    """Nombre de una plantilla de issue, "" si no tiene. Falla si está escrito de una forma que no se sabe leer."""
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    if path.suffix.lower() == ".md":
+        header = re.match(r"---[ \t]*\n(.*?)^---[ \t]*$", text, re.M | re.S)
+        if not header or not re.search(r"\bname\b", header.group(1)):
+            return ""
+        text = header.group(1)
+    # Una sola clave, con el valor entero en su línea: texto simple o entre comillas sin escapes.
+    keys = re.findall(r"""^(?:name|"name"|'name')[ \t]*:(?=\s)(.*)\n?((?:(?:[ \t]*\n)*[ \t]+[^\s#].*)?)""", text, re.M)
+    if len(keys) == 1 and not keys[0][1]:
+        match = re.fullmatch(r"""\s*(?:"([^"\\]*)"|'([^']*)'|([^\s"'>|&*!{}\[\]%@`#,?:-].*?))\s*(?:\s#.*)?""", keys[0][0])
+        if match:
+            return next((g for g in match.groups() if g), "").strip()
+    raise Failure(f"no se pudo leer el nombre de la plantilla {path.name}, y GitHub no admite nombres repetidos. "
+                  "Escríbelo en una línea (name: Texto) o quita esa petición.")
+
+
 def template_names(folder):
     """{nombre en minúsculas: archivo} de las plantillas existentes; GitHub exige que no se repitan."""
     names = {}
     for path in sorted(folder.iterdir()) if folder.is_dir() else ():
-        if path.suffix.lower() in (".yml", ".yaml", ".md") and path.stem.lower() != "config":
-            text = path.read_text(encoding="utf-8", errors="replace")
-            match = re.search(r"""^name:[ \t]*(?:"([^"\n]*)"|'([^'\n]*)'|(.*?))[ \t]*(?:[ \t]#.*)?$""", text, re.M)
-            if match:
-                names.setdefault(next((g for g in match.groups() if g), "").strip().casefold(), path)
+        if path.is_file() and path.suffix.lower() in (".yml", ".yaml", ".md") and path.stem.lower() != "config":
+            names.setdefault(template_name(path).casefold(), path)
     return names
 
 
@@ -192,16 +211,21 @@ def split(text):
 
 
 def visible_lines(lines):
-    """Índices de líneas fuera de bloques de código."""
-    fence = None
+    """Índices de líneas fuera de bloques de código. Falla si alguno queda sin cerrar."""
+    fence, visible = None, []
     for index, line in enumerate(lines):
-        match = re.match(r" {0,3}(`{3,}|~{3,})(.*)", line.rstrip("\r\n"))
-        if match and fence is None:
-            fence = match.group(1)
-        elif match and match.group(1).startswith(fence) and not match.group(2).strip():
+        match = re.match(r" {0,3}(?:(`{3,})([^`]*)|(~{3,})(.*))$", line.rstrip("\r\n"))
+        mark, info = (match.group(1) or match.group(3), match.group(2) or match.group(4)) if match else ("", "")
+        if fence is None:
+            if mark:
+                fence = mark
+            else:
+                visible.append(index)
+        elif mark.startswith(fence) and not (info or "").strip():
             fence = None
-        elif fence is None:
-            yield index
+    if fence:
+        raise Failure("README: hay un bloque de código sin cerrar; ciérralo antes para no escribir dentro de él.")
+    return visible
 
 
 def find_block(lines, name):
@@ -220,30 +244,20 @@ def find_block(lines, name):
 
 
 def place(text, name, content, position):
-    """Actualiza el bloque marcado o lo inserta; content vacío lo elimina. El resto queda byte a byte igual."""
+    """Actualiza el bloque marcado o lo inserta; content vacío lo elimina. El resto queda byte a byte igual.
+
+    Las líneas en blanco que separan el contenido van dentro de las marcas: así quitar el bloque lo deja todo como estaba.
+    """
     lines, newline = split(text), "\r\n" if text.count("\r\n") * 2 > text.count("\n") else "\n"
     found = find_block(lines, name)
     if not content and not found:
         return text
     at, until = found or (position(lines),) * 2
     before, after = lines[:at], lines[until:]
-    if not content:
-        # Quita también la línea en blanco que separaba el bloque.
-        if after and not after[0].strip() and (not before or not before[-1].strip()):
-            after = after[1:]
-        return "".join(before + after)
-    new = [line + newline for line in (f"<!-- {name}:start -->\n{content}\n<!-- {name}:end -->").split("\n")]
-    if not found:
-        if before and not before[-1].endswith("\n"):
-            new.insert(0, newline)
-        if before and before[-1].strip():
-            new.insert(0, newline)
-        if after and after[0].strip():
-            new.append(newline)
-    result = "".join(before + new + after)
-    if not find_block(split(result), name):
-        raise Failure("README: hay un bloque de código sin cerrar y la invitación quedaría dentro; ciérralo antes.")
-    return result
+    new = [line + newline for line in f"<!-- {name}:start -->\n\n{content}\n\n<!-- {name}:end -->".split("\n")] if content else []
+    if new and before and not before[-1].endswith("\n"):
+        before[-1] += newline
+    return "".join(before + new + after)
 
 
 def title_line(lines):
@@ -267,11 +281,12 @@ def plan(root, repo, asks, lang, security):
     names = FORMS if lang == "es" else FORMS_EN
     base = f"https://github.com/{repo}"
     urls = {}
-    existing = template_names(root / ".github/ISSUE_TEMPLATE")
+    folder = root / ".github/ISSUE_TEMPLATE"
+    existing = template_names(folder) if any(k in asks and not (folder / names[k]).exists() for k in names) else {}
     for key in names:
         if key not in asks:
             continue
-        path = root / ".github/ISSUE_TEMPLATE" / names[key]
+        path = folder / names[key]
         urls[key] = f"{base}/issues/new?template={names[key]}"
         if path.exists():
             notes.append(f"Se conserva {path.relative_to(root)}.")
@@ -360,7 +375,8 @@ def main():
         if not re.fullmatch(r"[A-Za-z0-9-]+/[\w.-]+", repo):
             raise Failure("no se pudo deducir el repositorio de GitHub; usa --repo DUEÑO/REPO.")
         if "code" in asks and not has_license(root):
-            raise Failure("para pedir código falta una licencia con contenido en la raíz. Que la elija el mantenedor, o quita `code`.")
+            raise Failure("para pedir código falta en la raíz una licencia con contenido y nombre claro (LICENSE, LICENSE-MIT). "
+                          "Que la elija el mantenedor, o quita `code`.")
         files, notes = plan(root, repo, asks, args.lang, args.security)
     except Failure as error:
         print(f"Error: {error}", file=sys.stderr)
@@ -368,9 +384,10 @@ def main():
     except (OSError, UnicodeDecodeError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
+    present = {path for path in files if path.exists()}
     for path, text in files.items():
         name = path.relative_to(root).as_posix()
-        old = split(read(path)) if path.exists() else []
+        old = split(read(path)) if path in present else []
         for line in difflib.unified_diff(old, split(text), f"a/{name}" if old else "/dev/null", f"b/{name}"):
             print(line, end="" if line.endswith("\n") else "\n\\ No newline at end of file\n")
     for note in notes:
@@ -381,7 +398,7 @@ def main():
     try:
         for path, text in files.items():
             path.parent.mkdir(parents=True, exist_ok=True)
-            with open(path, "r+b" if path.exists() else "xb") as target:
+            with open(path, "r+b" if path in present else "xb") as target:
                 target.write(text.encode("utf-8"))
                 target.truncate()
     except OSError as error:
