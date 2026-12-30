@@ -2,6 +2,33 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-30 · Seguimiento de Claude en el PR #33
+
+### Corregido
+- H1 y H2: triaje con el estado actual y huella de la versión aceptada, también comprobada en PR. Retirar una etiqueta ausente no interrumpe el comentario del bot.
+- H3 y H7: paginación sin `--slurp` y distinción entre C, C++ y C# al detectar duplicados.
+- H4 y H6: volver a aceptar y retirar la aceptación de notas del mantenedor, sin distinguir mayúsculas en etiquetas.
+- H5: los registros dañados no interrumpen la lista ni la limpieza. Se añadieron regresiones para H1 a H7.
+
+## 2026-12-30 · Revisión independiente del PR #33
+
+### Corregido
+- A-01 y A-02: aprobación por operación y destino, vista previa sin persistencia, reemplazo y limpieza explícita de pendientes.
+- M-01 y M-02: nueva revisión al cambiar el reporte, rechazo de estados incompatibles en PR y clasificación exclusiva.
+- M-03 y M-04: formulario sin datos en la URL y búsqueda paginada por tipo, componente y resumen.
+- B-01 y B-02: comentario según el estado actual y creación solo de etiquetas ausentes. Regresiones en ambas suites de colaboración.
+
+## 2026-12-30 — Colaboración guiada por el agente
+
+### Agregado
+- `skills/toolkit-contribute`: con «quiero colaborar con dev-ai-toolkit», el agente prepara un reporte de error o una propuesta de mejora, sanea secretos y datos personales, muestra el texto exacto y solo lo envía con aprobación. Guarda un registro local de borradores y envíos.
+- `CONTRIBUTING.md`, `SECURITY.md`, formularios de issue y plantilla de PR.
+- `.github/workflows/contribution-intake.yml` y `scripts/contribution_intake.py`: etiquetan cada issue, piden lo que falta, avisan de posibles datos sensibles y exigen un issue `accepted` en los PR externos.
+- Suites `contribute` y `contribution_intake`.
+
+### Cambiado
+- `install.sh`, `README.md` y `skills/log-papercut` sugieren la vía de colaboración.
+
 ## 2026-12-29 — Cierre de A-02 y A-06 tras la verificación de Astra
 
 ### Corregido

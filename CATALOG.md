@@ -1,6 +1,6 @@
 # Catálogo de dev-ai-toolkit
 
-> Generado por `python3 scripts/toolkit.py catalog` el **2026-12-29**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `catalog/agents.yaml` y `.gitmodules`.
+> Generado por `python3 scripts/toolkit.py catalog` el **2026-12-30**. No editar a mano: la fuente de verdad es el frontmatter de cada skill, `vendor/*/SOURCE.md`, `catalog/community.yaml`, `catalog/agents.yaml` y `.gitmodules`.
 >
 > **Estado**: ✅ vigente · ⚠️ por vencer (≤30 días) · ⛔ vencido (revisar/actualizar) · 🚧 incompleto · 🗄️ obsoleto. Ventanas de revisión: conceptual 12 meses, tooling 6, pricing 3, vendor/comunidad 3.
 
@@ -27,7 +27,7 @@
 | [`file-organization`](skills/file-organization/SKILL.md) | es | tooling | 2026-12-03 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 | [`frontend-anti-slop-audit`](skills/frontend-anti-slop-audit/SKILL.md) | es | conceptual | 2026-12-27 | 2026-12-28 | 2027-12-28 | ✅ vigente |
 | [`inference-security-hardening`](skills/inference-security-hardening/SKILL.md) | en | tooling | 2026-10-22 | 2026-12-28 | 2027-06-28 | ✅ vigente |
-| [`log-papercut`](skills/log-papercut/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-28 | 2027-06-28 | ✅ vigente |
+| [`log-papercut`](skills/log-papercut/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-30 | 2027-06-30 | ✅ vigente |
 | [`mutation-testing`](skills/mutation-testing/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 | [`opencode`](skills/opencode/SKILL.md) | en | tooling | 2026-12-01 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 | [`pic-lab-sim`](skills/pic-lab-sim/SKILL.md) | es | tooling | 2026-12-06 | 2026-12-06 | 2027-06-06 | ✅ vigente |
@@ -38,6 +38,7 @@
 | [`secure-ssh-tunnels`](skills/secure-ssh-tunnels/SKILL.md) | en | tooling | 2026-10-22 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 | [`tech-docs`](skills/tech-docs/SKILL.md) | es | conceptual | 2026-07-01 | 2026-07-01 | 2027-07-01 | ✅ vigente |
 | [`test-strategy`](skills/test-strategy/SKILL.md) | es | conceptual | 2026-07-01 | 2026-12-28 | 2027-12-28 | ✅ vigente |
+| [`toolkit-contribute`](skills/toolkit-contribute/SKILL.md) | en | tooling | 2026-12-30 | 2026-12-30 | 2027-06-30 | ✅ vigente |
 | [`verification-metrics`](skills/verification-metrics/SKILL.md) | es | tooling | 2026-12-02 | 2026-12-28 | 2027-06-28 | ✅ vigente |
 
 ## Skills autocontenidos (`standalone/`)

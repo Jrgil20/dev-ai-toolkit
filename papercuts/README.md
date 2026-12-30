@@ -29,6 +29,10 @@ bash skills/log-papercut/scripts/papercut.sh \
 
 Si ya hay un reporte `open` o `triaged` del mismo skill con el mismo título, el script no crea otro: sale con 1 y muestra cuál es. Usa `--allow-duplicate` solo si es de verdad un caso distinto.
 
+## Enviarlo al proyecto
+
+Si instalaste el toolkit y no tienes permiso de escritura, tu papercut queda solo en tu copia. Para compartirlo, dile a tu agente «quiero colaborar con dev-ai-toolkit»: el skill `toolkit-contribute` lo convierte en un issue saneado y lo envía si lo apruebas.
+
 ## Loop de triage
 
 1. **Agrupar.** Revisa `papercuts/` por skill. Varias ocurrencias de la misma causa son un solo problema con un contador, no varios reportes.

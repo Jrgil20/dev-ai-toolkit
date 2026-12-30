@@ -1,0 +1,44 @@
+name: Proponer una mejora
+description: Un cambio a algo existente o un skill nuevo.
+title: "[mejora] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Más fácil: dile a tu agente **«quiero colaborar con dev-ai-toolkit»** y lo rellena contigo.
+        Este issue es público: quita secretos, correos, rutas personales y nombres de clientes.
+  - type: input
+    id: component
+    attributes:
+      label: Skill o componente
+      description: "Nombre de la carpeta del skill (por ejemplo, agy), o install-sh, scripts, docs, evals, adapters, ci, nuevo-skill, otro."
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema que resuelve
+      description: "Qué te cuesta hacer hoy y en qué situación real."
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Propuesta
+      description: "El cambio más pequeño que lo resolvería."
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativas consideradas
+      description: "Opcional."
+    validations:
+      required: false
+  - type: textarea
+    id: environment
+    attributes:
+      label: Entorno
+      description: "Agente, sistema operativo y versión del toolkit (git rev-parse --short HEAD)."
+    validations:
+      required: false

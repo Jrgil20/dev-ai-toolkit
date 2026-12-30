@@ -1,0 +1,12 @@
+# Disparadores redactados contra la description de skills/toolkit-contribute/SKILL.md.
+must_trigger:
+  - "quiero colaborar con este toolkit"
+  - "encontré un error en el toolkit, ¿cómo lo reporto?"
+  - "quiero proponer una mejora a dev-ai-toolkit"
+  - "I want to contribute to dev-ai-toolkit"
+must_not_trigger:
+  - "anota esta fricción solo para mí: el flag --json no existe"
+  - "quiero contribuir a React, ¿por dónde empiezo?"
+  - "corrige el error de login de mi app"
+notes: >-
+  El límite difícil es log-papercut: registrar en local es suyo; enviar al proyecto es de este skill.
