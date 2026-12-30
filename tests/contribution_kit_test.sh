@@ -9,6 +9,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 python3 -B - "$ROOT" "$WORK" <<'PY'
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -123,6 +124,130 @@ subprocess.run(["git", "-C", str(p), "remote", "add", "origin", "git@github.com:
 check("deduce el repositorio de origin", "github/stars/ana/otro.js?" in run(p, "star", repo=None).stdout)
 for ask, repo in (("nada", "ana/demo"), (",", "ana/demo"), ("star", "ana/demo)](x"), ("star", "ana")):
     check(f"rechaza --ask {ask} --repo {repo}", run(p, ask, repo=repo).returncode == 2)
+
+# Regresiones de la revisión del PR #35 (R1 a R7).
+def raw(path):
+    return {p.relative_to(path).as_posix(): p.read_bytes() for p in path.rglob("*") if p.is_file()}
+
+
+def block_free(data):
+    """Bytes del README sin los bloques del kit ni las líneas en blanco que los separan."""
+    return re.sub(rb"<!-- (contribute(?:-badges)?):start -->.*?<!-- \1:end -->(\r?\n)*", b"", data, flags=re.S)
+
+
+shared = work / "compartida"
+shared.mkdir()
+p = project()
+(p / ".github").symlink_to(shared)
+before = (p / "README.md").read_bytes()
+r = run(p, "report", "--apply")
+check("R1: carpeta enlazada, 2 y sin escribir", r.returncode == 2 and not list(shared.iterdir())
+      and (p / "README.md").read_bytes() == before and not (p / "CONTRIBUTING.md").exists(), r.stdout[-80:])
+check("R1: la vista previa también lo rechaza", run(p, "report").returncode == 2)
+p = project()
+(p / "CONTRIBUTING.md").symlink_to(work / "fuera.md")
+check("R1: enlace roto, 2 y sin escribir fuera", run(p, "star", "--apply").returncode == 2 and not (work / "fuera.md").exists())
+
+for url, expected in (("https://gitlab.com/github.com/ana/demo.git", ""), ("https://notgithub.com/ana/demo.git", ""),
+                      ("https://github.com.evil.org/ana/demo", ""), ("https://github.com/ana/demo/extra", ""),
+                      ("git@github-trabajo:ana/demo.git", ""), ("git@github.com:ana/demo.git", "ana/demo"),
+                      ("https://github.com/ana/demo.js", "ana/demo.js"), ("https://token@github.com/ana/demo.git/", "ana/demo"),
+                      ("ssh://git@github.com/ana/demo.git", "ana/demo"),
+                      ("ssh://git@ssh.github.com:443/ana/demo.git", "ana/demo")):
+    p = project()
+    subprocess.run(["git", "init", "-q", str(p)], check=True)
+    subprocess.run(["git", "-C", str(p), "remote", "add", "origin", url], check=True)
+    r = run(p, "report", "--security", repo=None)
+    ok = f"https://github.com/{expected}/security/advisories/new" in r.stdout if expected else r.returncode == 2 and not r.stdout
+    check(f"R2: remoto {url}", ok, r.stdout[-80:])
+
+original = b"# Demo\r\n\r\n\r\nTexto  \r\n\r\n## License\r\n\r\nMIT\r\n\r\n"
+p = project()
+(p / "README.md").write_bytes(original)
+run(p, "star", "--apply")
+data = (p / "README.md").read_bytes()
+check("R3: conserva CRLF y espacios", b"contribute:start" in data and b"\n" not in data.replace(b"\r\n", b"")
+      and block_free(data).replace(b"\r\n", b"") == original.replace(b"\r\n", b"") and b"\r\n\r\n\r\nTexto  \r\n" in data)
+example = "~~~md\n~~~js\n<!-- contribute:start -->\nContenido del ejemplo\n<!-- contribute:end -->\n~~~\n"
+p = project("# Demo\n\n" + example)
+r = run(p, "report", "--apply")
+text = (p / "README.md").read_text()
+check("R3: no toca marcas dentro de código", r.returncode == 0 and example in text
+      and text.index("## Colaborar") > text.index(example) + len(example) - 1, r.stderr)
+before = raw(p)
+run(p, "report", "--apply")
+check("R3: repetir tras un ejemplo no cambia nada", raw(p) == before)
+p = project("# D\n\n<!-- contribute:start -->\n<!-- contribute-badges:start -->\n<!-- contribute:end -->\n<!-- contribute-badges:end -->\n")
+before = raw(p)
+check("R3: bloques cruzados, 2 y sin escribir", run(p, "star", "--apply").returncode == 2 and raw(p) == before)
+p = project("# D\n\n```\nsin cerrar\n")
+before = raw(p)
+r = run(p, "report", "--apply")
+check("R3: bloque de código sin cerrar, 2 y sin escribir", r.returncode == 2 and raw(p) == before and "sin cerrar" in r.stderr)
+p = project()
+before = (p / "README.md").read_bytes()
+run(p, "star", "--apply")
+run(p, "report", "--apply")
+check("R3: quitar badges deja el título como estaba", (p / "README.md").read_bytes().startswith(b"# Demo\n\nTexto.\n\n<!-- contribute:start"))
+check("R3: el diff marca el fin de archivo sin salto", "\\ No newline at end of file" in run(project("# X\n\nfin"), "star").stdout)
+
+for name, text, ok in (("license.py", "x = 1\n", False), ("license-checker.js", "x\n", False), ("LICENSE", " \n", False),
+                       ("LICENSE", "MIT\n", True), ("LICENSE-APACHE-2.0.txt", "x\n", True), ("LICENSE.MIT", "x\n", True),
+                       ("COPYING", "GPL\n", True), ("LICENCIA.md", "MIT\n", True)):
+    p = project()
+    (p / name).write_text(text)
+    check(f"R4: {name} {text!r} como licencia: {ok}", (run(p, "code").returncode == 0) is ok)
+p = project()
+(p / "security.py").write_text("x\n")
+r = run(p, "report", "--security", "--apply")
+check("R4: security.py no es la política", (p / "SECURITY.md").exists() and "security.py" not in (p / "CONTRIBUTING.md").read_text())
+
+for name, text in (("1-error.yml", "name: Reportar un error  # propio\n"), ("viejo.md", '---\nname: "reportar un error"\n---\n')):
+    p = project()
+    folder = p / ".github/ISSUE_TEMPLATE"
+    folder.mkdir(parents=True)
+    (folder / name).write_text(text)
+    r = run(p, "report", "--apply")
+    check(f"R5: reutiliza {name} y avisa", [f.name for f in folder.iterdir()] == [name] and name in r.stdout.split("Aviso", 1)[-1]
+          and f"template={name})" in (p / "README.md").read_text() and f"template={name})" in (p / "CONTRIBUTING.md").read_text())
+
+for folder in (".github", "docs"):
+    p = project(None)
+    (p / folder).mkdir()
+    (p / folder / "README.md").write_text("# Manual\n")
+    r = run(p, "star", "--apply")
+    text = (p / folder / "README.md").read_text()
+    check(f"R6: usa {folder}/README.md con enlace relativo", not (p / "README.md").exists()
+          and "(../CONTRIBUTING.md)" in text and "sigue su CONTRIBUTING.md" in text, r.stderr)
+p = project("# Raíz\n")
+(p / ".github").mkdir()
+(p / ".github/README.md").write_text("# Visible\n")
+run(p, "star", "--apply")
+check("R6: .github gana a la raíz", (p / "README.md").read_text() == "# Raíz\n" and "contribute:start" in (p / ".github/README.md").read_text())
+p = project(None)
+(p / "readme.md").write_text("# Mio\n")
+run(p, "star", "--apply")
+check("R6: readme.md en minúsculas", sorted(f.name for f in p.iterdir()) == ["CONTRIBUTING.md", "readme.md"])
+p = project(None)
+(p / "README.rst").write_text("Mio\n")
+r = run(p, "star", "--apply")
+check("R6: README que no es Markdown, 2 y sin escribir", r.returncode == 2 and set(tree(p)) == {"README.rst"} and "README.rst" in r.stderr)
+p = project()
+for folder in (".github", "docs"):
+    (p / folder).mkdir()
+    (p / folder / "CONTRIBUTING.md").write_text("mío\n")
+run(p, "star", "--apply")
+check("R6: guía de .github antes que docs", "(.github/CONTRIBUTING.md)" in (p / "README.md").read_text())
+
+p = project("# License Checker\n\nTexto\n\n## License detection\n\nx\n\n## License\n\nMIT\n")
+run(p, "star", "--apply")
+text = (p / "README.md").read_text()
+check("R7: título con License", text.startswith("# License Checker\n")
+      and text.index("## License detection") < text.index("## Colaborar") < text.index("## License\n"))
+p = project("# License Checker\n\nTexto\n")
+run(p, "star", "--apply")
+text = (p / "README.md").read_text()
+check("R7: sin sección de licencia, va al final", text.index("Texto") < text.index("## Colaborar"))
 
 print(f"contribution_kit_test: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

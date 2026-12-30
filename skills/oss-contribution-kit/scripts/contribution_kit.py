@@ -9,12 +9,14 @@ Peticiones (--ask):
   code     reglas para enviar un PR (exige una licencia en la raíz)
 --security crea SECURITY.md; exige activar los reportes privados en GitHub.
 
-Sin --apply solo muestra los cambios. Nunca sobrescribe archivos: en README.md toca únicamente
-sus bloques marcados, y repetirlo con otras peticiones los actualiza. No usa la red.
+Sin --apply solo muestra los cambios. Nunca sobrescribe archivos: en el README toca únicamente
+sus bloques marcados, y repetirlo con otras peticiones los actualiza. Edita el README que muestra
+GitHub (.github, raíz o docs, en ese orden). No escribe a través de enlaces simbólicos. No usa la red.
 Códigos de salida: 0 bien · 1 no se pudo leer o escribir · 2 uso inválido o falta un requisito.
 """
 import argparse
 import difflib
+import os
 import pathlib
 import re
 import subprocess
@@ -24,6 +26,11 @@ import urllib.parse
 ASKS = ("star", "test", "report", "idea", "code")
 FORMS = {"test": "prueba.yml", "report": "error.yml", "idea": "mejora.yml"}
 FORMS_EN = {"test": "test-report.yml", "report": "bug.yml", "idea": "idea.yml"}
+DOC = r"(\.(md|markdown|txt|rst|adoc))?"
+LICENSE = re.compile(r"((un)?licen[cs]e|licencia|copying)(\.(lesser|mit|bsd|apache|a?gpl|lgpl|mpl))?"
+                     r"([-_]\w+(\.\d+)*)*" + DOC, re.I)
+REMOTE = re.compile(r"(?:(?:https?|git)://(?:[^@/]+@)?github\.com/|(?:ssh://)?git@github\.com[:/]"
+                    r"|ssh://git@(?:github\.com:22|ssh\.github\.com:443)/)([\w.-]+/[\w.-]+?)(?:\.git)?/?", re.I)
 
 T = {
     "es": {
@@ -119,18 +126,52 @@ class Failure(Exception):
 
 def detect_repo(root):
     result = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], text=True, capture_output=True)
-    match = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", result.stdout.strip())
+    match = REMOTE.fullmatch(result.stdout.strip())
     return match.group(1) if match else ""
 
 
 def find(root, name):
-    """Archivo comunitario existente en las tres carpetas que reconoce GitHub."""
-    for folder in (root, root / ".github", root / "docs"):
+    """Documento comunitario que muestra GitHub: busca en .github, la raíz y docs, en ese orden."""
+    for folder in (root / ".github", root, root / "docs"):
         if folder.is_dir():
-            for path in sorted(folder.iterdir()):
-                if path.is_file() and path.stem.upper() == name:
-                    return path
+            found = [p for p in folder.iterdir() if p.is_file() and re.fullmatch(name + DOC, p.name, re.I)]
+            if found:
+                return min(found, key=lambda p: (not is_markdown(p), p.name))
     return None
+
+
+def is_markdown(path):
+    return path.suffix.lower() in (".md", ".markdown")
+
+
+def has_license(root):
+    return any(p.is_file() and LICENSE.fullmatch(p.name) and p.read_bytes().strip() for p in root.iterdir())
+
+
+def template_names(folder):
+    """{nombre en minúsculas: archivo} de las plantillas existentes; GitHub exige que no se repitan."""
+    names = {}
+    for path in sorted(folder.iterdir()) if folder.is_dir() else ():
+        if path.suffix.lower() in (".yml", ".yaml", ".md") and path.stem.lower() != "config":
+            text = path.read_text(encoding="utf-8", errors="replace")
+            match = re.search(r"""^name:[ \t]*(?:"([^"\n]*)"|'([^'\n]*)'|(.*?))[ \t]*(?:[ \t]#.*)?$""", text, re.M)
+            if match:
+                names.setdefault(next((g for g in match.groups() if g), "").strip().casefold(), path)
+    return names
+
+
+def check_target(root, path):
+    """Rechaza destinos que pasan por un enlace simbólico: podrían quedar fuera del proyecto."""
+    current = root
+    for part in path.relative_to(root).parts:
+        current = current / part
+        if current.is_symlink():
+            raise Failure(f"{current.relative_to(root).as_posix()} es un enlace simbólico; edita el archivo real a mano.")
+
+
+def read(path):
+    """Texto con sus saltos de línea originales."""
+    return path.read_bytes().decode("utf-8")
 
 
 def form(t, key):
@@ -145,49 +186,79 @@ def form(t, key):
     return "\n".join(lines) + "\n"
 
 
-def block(name, content):
-    return f"<!-- {name}:start -->\n{content}\n<!-- {name}:end -->"
+def split(text):
+    """Líneas con su terminador; "".join(split(text)) == text."""
+    return re.findall(r"[^\n]*\n|[^\n]+", text)
 
 
 def visible_lines(lines):
     """Índices de líneas fuera de bloques de código."""
     fence = None
     for index, line in enumerate(lines):
-        match = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        match = re.match(r" {0,3}(`{3,}|~{3,})(.*)", line.rstrip("\r\n"))
         if match and fence is None:
             fence = match.group(1)
-        elif match and match.group(1).startswith(fence):
+        elif match and match.group(1).startswith(fence) and not match.group(2).strip():
             fence = None
-        elif fence is None and not match:
+        elif fence is None:
             yield index
 
 
-def place(text, name, content, position):
-    """Actualiza el bloque marcado o lo inserta; content vacío lo elimina."""
-    start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
-    if text.count(start) != text.count(end) or text.count(start) > 1 or text.find(end) < text.find(start):
+def find_block(lines, name):
+    """(inicio, fin) del bloque marcado, sin contar marcas dentro de código; None si no existe."""
+    marks = {"start": [], "end": []}
+    for i in visible_lines(lines):
+        match = re.fullmatch(rf" {{0,3}}<!-- {name}:(start|end) -->\s*", lines[i])
+        if match:
+            marks[match.group(1)].append(i)
+    start, end = marks["start"], marks["end"]
+    if not start and not end:
+        return None
+    if len(start) != 1 or len(end) != 1 or end[0] < start[0]:
         raise Failure(f"README: las marcas de {name} están incompletas o repetidas; corrígelas a mano.")
-    if start in text:
-        before, rest = text.split(start)
-        after = rest.split(end)[1]
-        if content:
-            return before + block(name, content) + after
-        return (before.rstrip("\n") + "\n\n" + after.lstrip("\n")).strip("\n") + "\n"
-    if not content:
+    return start[0], end[0] + 1
+
+
+def place(text, name, content, position):
+    """Actualiza el bloque marcado o lo inserta; content vacío lo elimina. El resto queda byte a byte igual."""
+    lines, newline = split(text), "\r\n" if text.count("\r\n") * 2 > text.count("\n") else "\n"
+    found = find_block(lines, name)
+    if not content and not found:
         return text
-    lines = text.splitlines()
-    at = position(lines)
-    parts = ["\n".join(lines[:at]).rstrip(), block(name, content), "\n".join(lines[at:]).strip("\n")]
-    return "\n\n".join(p for p in parts if p) + "\n"
+    at, until = found or (position(lines),) * 2
+    before, after = lines[:at], lines[until:]
+    if not content:
+        # Quita también la línea en blanco que separaba el bloque.
+        if after and not after[0].strip() and (not before or not before[-1].strip()):
+            after = after[1:]
+        return "".join(before + after)
+    new = [line + newline for line in (f"<!-- {name}:start -->\n{content}\n<!-- {name}:end -->").split("\n")]
+    if not found:
+        if before and not before[-1].endswith("\n"):
+            new.insert(0, newline)
+        if before and before[-1].strip():
+            new.insert(0, newline)
+        if after and after[0].strip():
+            new.append(newline)
+    result = "".join(before + new + after)
+    if not find_block(split(result), name):
+        raise Failure("README: hay un bloque de código sin cerrar y la invitación quedaría dentro; ciérralo antes.")
+    return result
+
+
+def title_line(lines):
+    return next((i for i in visible_lines(lines) if re.match(r"# \S", lines[i])), -1)
 
 
 def after_title(lines):
-    return next((i + 1 for i in visible_lines(lines) if re.match(r"# \S", lines[i])), 0)
+    return title_line(lines) + 1
 
 
 def before_license(lines):
-    return next((i for i in visible_lines(lines) if re.match(r"##? .*\b(licen[cs]e|licencia)\b", lines[i], re.I)),
-                len(lines))
+    """La última sección de licencia; el título del proyecto no cuenta aunque la nombre."""
+    title = title_line(lines)
+    return max((i for i in visible_lines(lines)
+                if i != title and re.match(r"##? .*\b(licen[cs]e|licencia)\b", lines[i], re.I)), default=len(lines))
 
 
 def plan(root, repo, asks, lang, security):
@@ -196,6 +267,7 @@ def plan(root, repo, asks, lang, security):
     names = FORMS if lang == "es" else FORMS_EN
     base = f"https://github.com/{repo}"
     urls = {}
+    existing = template_names(root / ".github/ISSUE_TEMPLATE")
     for key in names:
         if key not in asks:
             continue
@@ -203,6 +275,11 @@ def plan(root, repo, asks, lang, security):
         urls[key] = f"{base}/issues/new?template={names[key]}"
         if path.exists():
             notes.append(f"Se conserva {path.relative_to(root)}.")
+        elif t["forms"][key][0].casefold() in existing:
+            own = existing[t["forms"][key][0].casefold()]
+            urls[key] = f"{base}/issues/new?template={urllib.parse.quote(own.name)}"
+            notes.append(f"Ya hay una plantilla llamada «{t['forms'][key][0]}» en {own.relative_to(root)}: se enlaza esa y "
+                         "no se crea otra. Revisa que pida los datos que necesitas.")
         else:
             files[path] = form(t, key)
     ways = "\n".join("- " + t[key].format(url=urls.get(key)) for key in ASKS if key in asks)
@@ -222,34 +299,44 @@ def plan(root, repo, asks, lang, security):
         text = [t["title"].format(name=repo.split("/")[1]), t["ways"], ways, t["rules_h"],
                 "\n".join(f"{i}. {rule}" for i, rule in enumerate(rules, 1))]
         if policy:
-            text.append(t["security_line"].replace("(SECURITY.md)", f"({policy.relative_to(root).as_posix()})"))
+            text.append(t["security_line"].replace("[SECURITY.md](SECURITY.md)",
+                                                          f"[{policy.name}]({policy.relative_to(root).as_posix()})"))
         text += [t["agents_h"], "\n".join(f"- {rule}" for rule in t["agents"])]
         files[guide] = "\n\n".join(text) + "\n"
 
-    readme = root / "README.md"
-    if readme.is_symlink():
-        raise Failure("README.md es un enlace simbólico; edita el archivo real.")
-    old = readme.read_text(encoding="utf-8") if readme.exists() else f"# {repo.split('/')[1]}\n"
+    readme = find(root, "README") or root / "README.md"
+    where = readme.relative_to(root).as_posix()
+    if readme.exists() and not is_markdown(readme):
+        raise Failure(f"GitHub muestra {where}, que no es Markdown; añade ahí las invitaciones a mano.")
+    if where != "README.md" and readme.exists():
+        notes.append(f"Se edita {where}, el README que muestra GitHub.")
+    old = read(readme) if readme.exists() else f"# {repo.split('/')[1]}\n"
+    lines = split(old)
+    blocks = sorted(b for b in (find_block(lines, "contribute-badges"), find_block(lines, "contribute")) if b)
+    if len(blocks) == 2 and blocks[0][1] > blocks[1][0]:
+        raise Failure("README: los bloques contribute-badges y contribute están cruzados; corrígelos a mano.")
+    outside = [line for i, line in enumerate(lines) if not any(a <= i < b for a, b in blocks)]
     badges = []
     if "star" in asks:
-        if f"img.shields.io/github/stars/{repo}".lower() in re.sub(
-                r"<!-- contribute-badges:start -->.*?<!-- contribute-badges:end -->", "", old, flags=re.S).lower():
+        if f"img.shields.io/github/stars/{repo}".lower() in "".join(outside).lower():
             notes.append("El README ya tiene un badge de estrellas; no se añade otro.")
         else:
             badges.append(f"[![{t['star_alt']}](https://img.shields.io/github/stars/{repo}?style=social)]({base})")
     if "test" in asks:
         left, right = (urllib.parse.quote(part) for part in t["test_badge"])
         badges.append(f"[![{t['test_alt']}](https://img.shields.io/badge/{left}-{right}-blue)]({urls['test']})")
-    link = guide.relative_to(root).as_posix()
-    section = "\n\n".join([f"## {t['heading']}", ways, t["agent"].format(repo=repo).replace("CONTRIBUTING.md", link),
+    link = pathlib.Path(os.path.relpath(guide, readme.parent)).as_posix()
+    section = "\n\n".join([f"## {t['heading']}", ways,
+                           t["agent"].format(repo=repo).replace("CONTRIBUTING.md", guide.relative_to(root).as_posix()),
                            t["rules"].replace("(CONTRIBUTING.md)", f"({link})")])
-    outside = re.sub(r"<!-- contribute:start -->.*?<!-- contribute:end -->", "", old, flags=re.S).splitlines()
     if any(re.match(r"##+ .*\b(colabora\w*|contribu\w*)\b", outside[i], re.I) for i in visible_lines(outside)):
         notes.append("El README ya tiene una sección propia para colaborar; revisa si conviene fusionarla con la nueva.")
     new = place(old, "contribute-badges", "\n".join(badges), after_title)
     new = place(new, "contribute", section, before_license)
     if new != old or not readme.exists():
         files[readme] = new
+    for path in files:
+        check_target(root, path)
     return files, notes
 
 
@@ -272,9 +359,8 @@ def main():
         repo = args.repo or detect_repo(root)
         if not re.fullmatch(r"[A-Za-z0-9-]+/[\w.-]+", repo):
             raise Failure("no se pudo deducir el repositorio de GitHub; usa --repo DUEÑO/REPO.")
-        if "code" in asks and not any(p.is_file() and re.match(r"(licen[cs]e|copying)\b", p.name, re.I)
-                                      for p in root.iterdir()):
-            raise Failure("para pedir código falta una licencia en la raíz. Que la elija el mantenedor, o quita `code`.")
+        if "code" in asks and not has_license(root):
+            raise Failure("para pedir código falta una licencia con contenido en la raíz. Que la elija el mantenedor, o quita `code`.")
         files, notes = plan(root, repo, asks, args.lang, args.security)
     except Failure as error:
         print(f"Error: {error}", file=sys.stderr)
@@ -284,9 +370,9 @@ def main():
         return 1
     for path, text in files.items():
         name = path.relative_to(root).as_posix()
-        old = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-        print("\n".join(difflib.unified_diff(old, text.splitlines(), f"a/{name}" if old else "/dev/null",
-                                             f"b/{name}", lineterm="")))
+        old = split(read(path)) if path.exists() else []
+        for line in difflib.unified_diff(old, split(text), f"a/{name}" if old else "/dev/null", f"b/{name}"):
+            print(line, end="" if line.endswith("\n") else "\n\\ No newline at end of file\n")
     for note in notes:
         print(f"Aviso: {note}")
     if not args.apply:
@@ -295,7 +381,9 @@ def main():
     try:
         for path, text in files.items():
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
+            with open(path, "r+b" if path.exists() else "xb") as target:
+                target.write(text.encode("utf-8"))
+                target.truncate()
     except OSError as error:
         print(f"Error: {error}. Revisa `git status`: puede haber quedado a medias.", file=sys.stderr)
         return 1

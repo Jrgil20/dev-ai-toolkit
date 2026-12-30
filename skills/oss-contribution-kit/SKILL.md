@@ -67,8 +67,12 @@ Never star a repository unless the account owner explicitly asks for that reposi
 
 ## Error recovery
 
-- **Exit 2, repository not detected:** pass `--repo owner/name`.
-- **Exit 2, missing license:** drop `code` or have the maintainer choose a license.
+- **Exit 2, repository not detected:** the remote is not plainly on github.com (GitLab, SSH alias). Confirm
+  the GitHub repository with the maintainer, then pass `--repo owner/name`.
+- **Exit 2, missing or empty license:** drop `code` or have the maintainer choose a license.
+- **Exit 2, symbolic link:** the real file may live outside the project. Ask before editing it by hand.
+- **Exit 2, README is not Markdown:** add the invitations to it by hand; do not create a second README.
+- **Exit 2, unclosed code block:** show the maintainer where the README fence opens and close it first.
 - **Exit 2, broken markers:** repair the `contribute` comments in the README, then preview again.
 - **Exit 1 while applying:** inspect `git status`; restore only the files in the preview.
 

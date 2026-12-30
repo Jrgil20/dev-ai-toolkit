@@ -5,7 +5,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). F
 ## 2026-12-30 · Colaboración para otros proyectos
 
 ### Agregado
-- `skills/oss-contribution-kit`: añade a cualquier proyecto open source las invitaciones que elija su mantenedor (estrella, probar, reportar, proponer o programar), con badges, formularios de issue y `CONTRIBUTING.md` con reglas para agentes. Muestra una vista previa, no sobrescribe archivos y no da estrellas automáticas.
+- `skills/oss-contribution-kit`: añade a cualquier proyecto open source las invitaciones que elija su mantenedor (estrella, probar, reportar, proponer o programar), con badges, formularios de issue y `CONTRIBUTING.md` con reglas para agentes. Muestra una vista previa, no sobrescribe archivos, no escribe a través de enlaces simbólicos, conserva intacto el resto del README y no da estrellas automáticas.
 
 ## 2026-12-30 · Licencia MIT
 
