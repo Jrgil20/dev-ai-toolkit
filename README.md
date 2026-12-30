@@ -25,7 +25,7 @@ El skill [`toolkit-contribute`](skills/toolkit-contribute/SKILL.md) hace las pre
 
 ```
 dev-ai-toolkit/
-├── README.md · CATALOG.md (generado) · CHANGELOG.md
+├── README.md · CATALOG.md (generado) · CHANGELOG.md · LICENSE
 ├── CONTRIBUTING.md · SECURITY.md    # cómo colaborar y cómo reportar vulnerabilidades
 ├── install.sh                       # symlinks → ~/.claude/ (o ./.claude con --project)
 ├── verify-pipeline.conf             # pipeline anti-slop dogfooding de este repositorio
@@ -302,3 +302,9 @@ Para forzar un skill en Claude Code: `/code-review`, `/test-strategy`, etc. Para
 - Agentes (Claude Code): `name`, `description`, `tools`, `model` (`haiku`/`inherit`), `skills` (precargados). Sus fechas viven en `catalog/agents.yaml`, que mantiene `toolkit.py catalog`.
 
 Documentación oficial: https://code.claude.com/docs/en/features-overview · https://agentskills.io/specification
+
+## Licencia
+
+El contenido propio se publica bajo la [licencia MIT](LICENSE), © 2026 Jesus Rodolfo Gil Farias.
+
+No cubre el material de terceros: cada copia de `vendor/` conserva la licencia indicada en su `SOURCE.md`, y cada submódulo de `external/`, la de su proyecto de origen.

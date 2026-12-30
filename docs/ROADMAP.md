@@ -3,7 +3,7 @@
 Plan de trabajo para cerrar los pendientes abiertos de evaluación y empaquetado del repositorio.
 
 ## Fase 1 — Licencia y base de medición
-- [ ] Definir y añadir archivo `LICENSE` en la raíz del repositorio.
+- [x] Definir y añadir archivo `LICENSE` en la raíz del repositorio.
 - [ ] Revisar `CATALOG.md` y `scripts/eval_kit.py` para fijar el esquema JSON de métricas antes de instrumentar.
 
 ## Fase 2 — Costo, tokens y eficiencia (Issue #18)

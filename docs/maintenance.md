@@ -145,4 +145,4 @@ Para agregar o revisar una entrada:
 
 ## 6. Pendientes conocidos
 
-- El repo no declara una licencia propia (`LICENSE`). Las copias de `vendor/` conservan sus licencias, pero el contenido propio queda "todos los derechos reservados" hasta que elijas una.
+- El contenido propio se publica bajo MIT (`LICENSE`). Las copias de `vendor/` y los submódulos de `external/` conservan sus licencias.
