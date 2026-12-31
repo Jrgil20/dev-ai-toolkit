@@ -22,6 +22,9 @@
     "hero",
     "flow"
   ],
+  "places": {
+    "flow": "Filosofía"
+  },
   "flow": [
     {
       "title": "Skill",

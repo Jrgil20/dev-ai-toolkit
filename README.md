@@ -5,11 +5,6 @@
   <source media="(max-width: 600px)" srcset="./assets/readme/hero-mobile.svg" />
   <img src="./assets/readme/hero.svg" width="100%" alt="dev-ai-toolkit: Skills y subagentes en un solo repositorio que comparten Claude Code, Cursor, OpenCode y otras herramientas." />
 </picture>
-
-<picture>
-  <source media="(max-width: 600px)" srcset="./assets/readme/flow-mobile.svg" />
-  <img src="./assets/readme/flow.svg" width="100%" alt="Skill → Fecha → Validación → Instalación → Tu agente" />
-</picture>
 <!-- animated-readme:end -->
 
 Base personal de **skills** (portables) y **subagentes** (adaptadores por herramienta) para desarrollo de software. El repositorio es la única fuente de verdad; las herramientas (Claude Code, claude.ai, Cursor, Antigravity, OpenCode...) consumen desde aquí.
@@ -25,6 +20,13 @@ Base personal de **skills** (portables) y **subagentes** (adaptadores por herram
 El skill [`toolkit-contribute`](skills/toolkit-contribute/SKILL.md) hace las preguntas necesarias, oculta secretos y datos personales, te muestra el texto exacto y solo lo envía si lo apruebas. También puedes usar los [formularios de issue](https://github.com/Jrgil20/dev-ai-toolkit/issues/new/choose). Reglas en [CONTRIBUTING.md](CONTRIBUTING.md); vulnerabilidades, en privado según [SECURITY.md](SECURITY.md).
 
 ## Filosofía
+
+<!-- animated-readme:start flow -->
+<picture>
+  <source media="(max-width: 600px)" srcset="./assets/readme/flow-mobile.svg" />
+  <img src="./assets/readme/flow.svg" width="100%" alt="Skill → Fecha → Validación → Instalación → Tu agente" />
+</picture>
+<!-- animated-readme:end flow -->
 
 1. **Skills como ciudadanos de primera clase.** Siguen el estándar [Agent Skills](https://agentskills.io/specification) (`SKILL.md` con frontmatter `name` + `description`), portable entre herramientas. Contienen el *conocimiento y los procedimientos*; nunca dependen de una herramienta.
 2. **Subagentes como adaptadores.** Viven en `adapters/claude-code/` porque su formato (campos `tools`, `model`, `skills`) es específico de Claude Code. Si otra herramienta soporta agentes, se agrega `adapters/<tool>/` sin tocar los skills.
