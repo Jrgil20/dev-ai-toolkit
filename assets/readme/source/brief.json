@@ -1,0 +1,67 @@
+{
+  "repo": "Jrgil20/dev-ai-toolkit",
+  "lang": "es",
+  "accent": "green",
+  "motif": "orbita",
+  "title": "dev-ai-toolkit",
+  "tagline": {
+    "text": "Skills y subagentes en un solo repositorio que comparten Claude Code, Cursor, OpenCode y otras herramientas.",
+    "evidence": {
+      "file": "README.md",
+      "quote": "El repositorio es la única fuente de verdad; las herramientas (Claude Code, claude.ai, Cursor, Antigravity, OpenCode...) consumen desde aquí."
+    }
+  },
+  "badge": {
+    "text": "Todo tiene fecha de revisión",
+    "evidence": {
+      "file": "README.md",
+      "quote": "**Todo tiene fecha.** Cada skill registra cuándo entró, cuándo cambió y hasta cuándo es confiable (`review-by`)."
+    }
+  },
+  "scenes": [
+    "hero",
+    "flow"
+  ],
+  "flow": [
+    {
+      "title": "Skill",
+      "detail": "Un estándar que sirve en varias",
+      "evidence": {
+        "file": "README.md",
+        "quote": "portable entre herramientas"
+      }
+    },
+    {
+      "title": "Fecha",
+      "detail": "Hasta cuándo es confiable",
+      "evidence": {
+        "file": "README.md",
+        "quote": "hasta cuándo es confiable (`review-by`)"
+      }
+    },
+    {
+      "title": "Validación",
+      "detail": "Errores, vencidos y por vencer",
+      "evidence": {
+        "file": "README.md",
+        "quote": "# errores + vencidos + por vencer"
+      }
+    },
+    {
+      "title": "Instalación",
+      "detail": "Con enlaces simbólicos",
+      "evidence": {
+        "file": "README.md",
+        "quote": "# symlinks → ~/.claude/ (o ./.claude con --project)"
+      }
+    },
+    {
+      "title": "Tu agente",
+      "detail": "Carga el skill cuando se activa",
+      "evidence": {
+        "file": "README.md",
+        "quote": "El cuerpo del `SKILL.md` se carga al activarse"
+      }
+    }
+  ]
+}
