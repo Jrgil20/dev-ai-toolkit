@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Fechas en `YYYY-MM-DD`.
 
+## 2026-12-30 · Técnicas de proyectos de referencia
+
+### Agregado
+- `skills/reference-patterns`: diez técnicas leídas en código de Google, el equipo de Go, Tailscale, VS Code, TanStack Query, HTTPX y nanochat. Se eligen por síntoma, con esfuerzo, riesgo, límites, comprobación y enlace al commit leído.
+- Cinco archivos copiables sin dependencias (cuatro de TypeScript y uno de Python), con sus pruebas y la atribución del código adaptado.
+- Suite `reference_patterns` y evals del skill. CI instala Node 24 para probar los archivos de TypeScript.
+
 ## 2026-12-30 · Colaboración para otros proyectos
 
 ### Agregado

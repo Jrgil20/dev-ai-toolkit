@@ -1,0 +1,14 @@
+# Disparadores redactados contra la description de skills/reference-patterns/SKILL.md.
+must_trigger:
+  - "¿cómo escribiría esta función un ingeniero de Google?"
+  - "aplica a este módulo un patrón de un proyecto de referencia"
+  - "esta función devuelve una lista vacía cuando falla la API, que no lo haga"
+  - "necesito una cola por clave para que dos pedidos no se pisen"
+  - "make the clock injectable so I can test this"
+must_not_trigger:
+  - "revisa este PR"
+  - "escribe el mensaje de commit"
+  - "¿este módulo respeta Clean Architecture?"
+  - "corre mutation testing sobre el dominio"
+notes: >-
+  Aplica una técnica concreta a un síntoma ya localizado. Revisar un diff completo es de code-review.
