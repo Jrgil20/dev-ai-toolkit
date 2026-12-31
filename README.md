@@ -80,6 +80,7 @@ dev-ai-toolkit/
 │   ├── real-integration-testing/    # cero mocks por defecto, Testcontainers y mock-audit.sh (Capa 4)
 │   ├── verification-metrics/        # 4 métricas empíricas: catch-rate.sh y rework-rate.sh
 │   ├── log-papercut/                 # registra fricción de herramientas (scripts/papercut.sh)
+│   ├── reference-patterns/           # 10 técnicas de Google, Go, Tailscale, VS Code… por síntoma, con esfuerzo, riesgo y código probado (references/ + assets/)
 │   ├── oss-contribution-kit/         # añadir a tus proyectos badges, formularios y reglas para colaborar (scripts/contribution_kit.py)
 │   └── toolkit-contribute/           # enviar errores y mejoras a este repo, saneados y con aprobación (scripts/contribute.py)
 ├── standalone/                      # PROPIOS autocontenidos — se instalan aparte
@@ -281,6 +282,7 @@ Sube la carpeta del skill en Configuración → Capacidades. Los subagentes no a
 | "la política RLS no deja leer a este tenant" (proyecto con Supabase) | `supabase` (pack `supabase`) |
 | "agrega una función serverless y redirecciones" (proyecto en Netlify) | `netlify-functions`, `netlify-config` (pack `netlify`) |
 | "este componente re-renderiza demasiado" (proyecto React) | `vercel-react-best-practices` (pack `react`) |
+| "¿cómo lo haría un ingeniero de Google?", "que no devuelva vacío cuando falla", "cola por clave" | `reference-patterns` (síntoma → ficha → un solo cambio) |
 | "esta herramienta no hace lo que dice su ayuda", "esto me hizo perder media hora" | `log-papercut` (reporte en `papercuts/<skill>/`) |
 | "quiero colaborar con el toolkit", "encontré un error en el toolkit" | `toolkit-contribute` (borrador saneado → apruebas → issue) |
 | "pon el badge de danos una estrella", "quiero que ayuden a probar mi proyecto" | `oss-contribution-kit` (tú eliges qué pedir → vista previa → aplicar) |
@@ -309,4 +311,4 @@ Documentación oficial: https://code.claude.com/docs/en/features-overview · htt
 
 El contenido propio se publica bajo la [licencia MIT](LICENSE), © 2026 Jesus Rodolfo Gil Farias.
 
-No cubre el material de terceros: cada copia de `vendor/` conserva la licencia indicada en su `SOURCE.md`, y cada submódulo de `external/`, la de su proyecto de origen.
+No cubre el material de terceros: cada copia de `vendor/` conserva la licencia indicada en su `SOURCE.md`, y cada submódulo de `external/`, la de su proyecto de origen. El código adaptado dentro de `skills/reference-patterns/assets/` lleva su aviso en `THIRD_PARTY_NOTICES.md`.
