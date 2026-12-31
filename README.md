@@ -1,5 +1,17 @@
 # dev-ai-toolkit
 
+<!-- animated-readme:start -->
+<picture>
+  <source media="(max-width: 600px)" srcset="./assets/readme/hero-mobile.svg" />
+  <img src="./assets/readme/hero.svg" width="100%" alt="dev-ai-toolkit: Skills y subagentes en un solo repositorio que comparten Claude Code, Cursor, OpenCode y otras herramientas." />
+</picture>
+
+<picture>
+  <source media="(max-width: 600px)" srcset="./assets/readme/flow-mobile.svg" />
+  <img src="./assets/readme/flow.svg" width="100%" alt="Skill → Fecha → Validación → Instalación → Tu agente" />
+</picture>
+<!-- animated-readme:end -->
+
 Base personal de **skills** (portables) y **subagentes** (adaptadores por herramienta) para desarrollo de software. El repositorio es la única fuente de verdad; las herramientas (Claude Code, claude.ai, Cursor, Antigravity, OpenCode...) consumen desde aquí.
 
 📋 **[CATALOG.md](CATALOG.md)** — inventario completo con fechas y estado de vigencia (✅ vigente · ⚠️ por vencer · ⛔ vencido · 🚧 incompleto).
