@@ -323,6 +323,6 @@ Documentación oficial: https://code.claude.com/docs/en/features-overview · htt
 
 ## Licencia
 
-El contenido propio se publica bajo la [licencia MIT](LICENSE), © 2026 Jesus Rodolfo Gil Farias.
+El contenido propio se publica bajo la [licencia MIT](LICENSE), © 2026-2027 Jesus Rodolfo Gil Farias.
 
 No cubre el material de terceros: cada copia de `vendor/` conserva la licencia indicada en su `SOURCE.md`, y cada submódulo de `external/`, la de su proyecto de origen. El código adaptado dentro de `skills/reference-patterns/assets/` lleva su aviso en `THIRD_PARTY_NOTICES.md`.
